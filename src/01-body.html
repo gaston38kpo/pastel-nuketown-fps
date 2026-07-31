@@ -1,0 +1,166 @@
+<div id="vig"></div><div id="dmg"></div><div id="heal"></div>
+
+<div id="hud" class="hide">
+  <div id="top">
+    <div class="box panel"><div class="k">得分</div><div class="v" id="tScore">0</div></div>
+    <div class="box panel"><div class="k">领先者</div><div class="v lead" id="tLead">—</div></div>
+    <div class="box panel"><div class="k">获胜目标</div><div class="v" id="tGoal">25</div></div>
+  </div>
+
+  <div id="feed"></div>
+  <div id="floaters"></div>
+
+  <div id="vitals" class="panel">
+    <div class="lbl">生命值</div>
+    <div id="hpwrap"><div id="hpbar"></div><div id="hpnum">100</div></div>
+  </div>
+
+  <div id="ammo" class="panel">
+    <div id="wname">泡泡冲锋枪</div>
+    <div id="acount">30<small>/90</small></div>
+    <div id="reloading"></div>
+    <div id="wslots"><div class="on">1</div><div>2</div><div>3</div></div>
+  </div>
+
+  <div id="hint"></div>
+
+  <div id="board" class="panel">
+    <h3>个人竞技</h3>
+    <table><thead><tr><th>玩家</th><th>击杀</th><th>阵亡</th><th>连杀</th></tr></thead>
+    <tbody id="boardBody"></tbody></table>
+  </div>
+</div>
+
+<div id="cross"><i class="dot"></i><i class="t" id="cU"></i><i class="t" id="cD"></i><i class="h" id="cL"></i><i class="h" id="cR"></i></div>
+<div id="hitmark"><span style="transform:rotate(45deg)"></span><span style="transform:rotate(-45deg)"></span></div>
+
+<div class="screen" id="title">
+  <h1>粉彩<em>核爆镇</em></h1>
+  <div class="sub">个人竞技</div>
+  <div id="menu">
+    <label class="identity setup-only" for="playerName">
+      <span>玩家昵称</span>
+      <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="玩家">
+    </label>
+    <div class="menu-actions">
+      <button class="menu-btn" id="play">单人游戏</button>
+      <button class="menu-btn alt setup-only" id="hostGame">创建房间</button>
+      <button class="menu-btn alt setup-only" id="joinGame">加入房间</button>
+      <button class="menu-btn quit-btn pause-only" id="quitGame">退出到主菜单</button>
+    </div>
+    <div class="rooms setup-only">
+      <div class="rooms-head">
+        <span>可加入的房间</span>
+        <button class="mini-btn" id="refreshRooms">刷新</button>
+      </div>
+      <ul id="roomList"><li class="rooms-empty">正在查找房间…</li></ul>
+    </div>
+    <div id="menuNote">选择一种玩法，或从下方公开房间列表快速加入。</div>
+  </div>
+  <div id="createRoomPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="createRoomTitle" hidden>
+    <div class="settings-head">
+      <div><small>多人对战</small><h2 id="createRoomTitle">创建房间</h2></div>
+      <button class="mini-btn" id="createRoomCancel">取消</button>
+    </div>
+    <div class="room-create">
+      <label class="room-field" for="createRoomName">
+        <span>房间名称</span>
+        <input id="createRoomName" maxlength="32" autocomplete="off" value="欢乐对战房">
+      </label>
+      <label class="room-field" for="createRoomPassword">
+        <span>房间密码 <small>选填</small></span>
+        <input id="createRoomPassword" type="password" maxlength="32" autocomplete="new-password" placeholder="不设置则无需密码">
+      </label>
+      <label class="room-field compact" for="createBotCount">
+        <span>机器人数</span>
+        <select id="createBotCount"><option value="0" selected>0（纯真人）</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      </label>
+    </div>
+    <label class="listed" for="roomPublic">
+      <input type="checkbox" id="roomPublic" checked>
+      <span>在房间列表中公开我的房间</span>
+    </label>
+    <div class="create-room-actions">
+      <button class="menu-btn alt" id="createRoomConfirm">确认创建</button>
+    </div>
+  </div>
+  <div id="joinRoomPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="joinRoomTitle" hidden>
+    <div class="settings-head">
+      <div><small>多人对战</small><h2 id="joinRoomTitle">加入房间</h2></div>
+      <button class="mini-btn" id="joinRoomCancel">取消</button>
+    </div>
+    <div class="room-create join-room-fields">
+      <label class="room-field" for="roomCode">
+        <span>房间代码</span>
+        <input id="roomCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="输入六位房间代码">
+      </label>
+      <label class="room-field" for="joinPassword">
+        <span>房间密码 <small>如有</small></span>
+        <input id="joinPassword" type="password" maxlength="32" autocomplete="current-password" placeholder="公开房间通常无需密码">
+      </label>
+    </div>
+    <div class="create-room-actions"><button class="menu-btn alt" id="joinRoomConfirm">确认加入</button></div>
+  </div>
+  <div id="lobby" class="panel" hidden>
+    <div class="lobby-head">
+      <div class="lobby-name"><small>房间</small><span id="lobbyName">欢乐对战房</span><i id="lobbyLock"></i></div>
+      <div><small>房间代码</small><strong id="lobbyCode">······</strong></div>
+      <button class="mini-btn" id="copyRoom">复制邀请链接</button>
+    </div>
+    <div class="roster-title"><span>玩家列表</span><b id="rosterCount">1 / 4</b></div>
+    <ul id="roster"></ul>
+    <div class="lobby-config">
+      <label for="lobbyBotCount"><span>机器人数</span><small id="lobbyBotHint">房主可在开局前调整</small></label>
+      <select id="lobbyBotCount"><option value="0">0（纯真人）</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      <b id="lobbyCombatants">共 1 名参战者</b>
+    </div>
+    <div class="lobby-actions">
+      <button class="menu-btn" id="netStart">开始比赛</button>
+      <button class="mini-btn" id="netLeave">离开房间</button>
+    </div>
+  </div>
+  <div id="netStatus" role="status" aria-live="polite"></div>
+  <button class="mini-btn settings-open" id="settingsOpen">游戏设置</button>
+  <div id="settingsPanel" class="panel" hidden>
+    <div class="settings-head">
+      <div><small>个性化体验</small><h2>游戏设置</h2></div>
+      <button class="mini-btn" id="settingsClose">完成</button>
+    </div>
+    <label class="setting-row" for="settingSensitivity">
+      <span><b>鼠标灵敏度</b><small>数值越高，转向速度越快</small></span>
+      <output id="settingSensitivityValue">40%</output>
+      <input id="settingSensitivity" type="range" min="10" max="100" step="1" value="40">
+    </label>
+    <label class="setting-toggle" for="settingMusicEnabled">
+      <span><b>背景音乐</b><small>播放轻快的粉彩战场主题音乐</small></span>
+      <input id="settingMusicEnabled" type="checkbox" checked>
+    </label>
+    <label class="setting-row" for="settingMusicVolume">
+      <span><b>音乐音量</b><small>仅调整背景音乐，不影响战斗音效</small></span>
+      <output id="settingMusicVolumeValue">28%</output>
+      <input id="settingMusicVolume" type="range" min="0" max="100" step="1" value="28">
+    </label>
+  </div>
+  <div class="keys">
+    <span><b>WASD</b> 移动</span><span><b>SHIFT</b> 冲刺</span><span><b>空格</b> 跳跃</span>
+    <span><b>鼠标</b> 瞄准</span><span><b>左键</b> 射击</span><span><b>R</b> 换弹</span>
+    <span><b>1 2 3</b> 切换武器</span><span><b>TAB</b> 查看战绩</span><span><b>ESC</b> 暂停</span>
+  </div>
+</div>
+
+<div class="screen off" id="dead">
+  <div class="big">你已倒下！</div>
+  <div class="by" id="deadBy"></div>
+  <div class="cd" id="deadCd">3</div>
+</div>
+
+<div class="screen off" id="over">
+  <div class="big" id="overBig">比赛结束</div>
+  <div class="rank" id="overRank"></div>
+  <button id="again" style="margin-top:28px;pointer-events:auto;cursor:pointer;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:.08em;color:var(--ink);padding:13px 42px 15px;border:3px solid var(--ink);border-radius:20px;background:linear-gradient(180deg,#d9f7e6,#b8f2d8);box-shadow:0 6px 0 var(--ink)">再来一局</button>
+  <button class="mini-btn" id="overLobby" hidden>返回房间大厅</button>
+  <button class="mini-btn" id="overQuit">返回主菜单</button>
+</div>
+
+<div id="loading"><div class="lt">正在布置粉彩战场</div><div class="bar"><i id="lbar"></i></div></div>
+<div id="fatal" class="panel"></div>

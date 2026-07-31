@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    labels:
+      - luffy.entrypoint=true
+      - luffy.port=8080

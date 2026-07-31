@@ -1,0 +1,1355 @@
+/* =====================================================================
+   PASTEL NUKETOWN — host-authoritative browser multiplayer
+
+   The WebSocket server is deliberately only a room relay. The host browser
+   runs the existing simulation and publishes snapshots; guests predict their
+   own movement, send input, and interpolate everybody else.
+   ===================================================================== */
+
+const NETP = globalThis.NUKETOWN_PROTOCOL;
+
+/* Multiplayer always uses the same application origin. The HTTP page,
+   room list and WebSocket relay are served by this one deployment. */
+const NET = {
+  mode: 'solo',                 // solo | connecting | host | guest
+  phase: 'idle',                // idle | connecting | lobby | playing
+  socket: null,
+  room: '',
+  config: { name: '', locked: false, bots: 0, max: 4 },
+  id: '',
+  members: [],
+  round: 0,
+  wanted: null,
+  manualClose: false,
+  starting: false,
+  inputSeq: 0,
+  snapshotAcc: 0,
+  lastSnapshotTick: -1,
+  lastInputSentAt: 0,
+  eventSeq: 0,
+  eventQueue: [],
+  lastEventSeq: 0,
+  actorManifest: null,
+  lastKillerId: null,
+  scoreSignature: '',
+  connectTimer: 0,
+  roomsBusy: false,
+  roomsTimer: 0
+};
+
+function netIsHost() { return NET.mode === 'host'; }
+function netIsGuest() { return NET.mode === 'guest'; }
+function netIsMultiplayer() { return netIsHost() || netIsGuest(); }
+function netHasTransport() { return NET.mode !== 'solo'; }
+function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSocket.OPEN; }
+
+function netColorForIndex(i) {
+  const c = BOT_COLORS[(i + 7) % BOT_COLORS.length];
+  return { body: c.body, trim: c.trim, name: c.name };
+}
+
+function netMemberWithColor(member, i) {
+  return {
+    id: member.id,
+    name: member.name,
+    role: member.role,
+    colors: netColorForIndex(i)
+  };
+}
+
+function netLocalPlayerInfo() {
+  if (!netIsMultiplayer()) return { id: null, name: '你', colors: PLAYER_COLOR };
+  const i = Math.max(0, NET.members.findIndex(m => m.id === NET.id));
+  const m = NET.members[i] || { id: NET.id, name: '玩家' };
+  return { id: NET.id, name: m.name, colors: netColorForIndex(i) };
+}
+
+function netAuthorityRoster() {
+  if (!netIsHost()) return [];
+  const out = [];
+  for (let i = 0; i < NET.members.length; i++) {
+    const m = NET.members[i];
+    if (m.id !== NET.id) out.push(netMemberWithColor(m, i));
+  }
+  return out;
+}
+
+function netBotCount(humanCount) {
+  if (netIsGuest()) return 0;
+  if (netIsHost()) return Math.max(0, Math.min(NET.config.bots, NET.config.max - humanCount));
+  return CFG.bots;
+}
+
+function netSameOriginURL() {
+  return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+}
+
+function netWsURL() {
+  if (location.protocol === 'file:') return 'ws://localhost:8080/ws';
+  return netSameOriginURL();
+}
+
+/* Same server, plain HTTP. The room list is a poll rather than a socket
+   message on purpose: browsing happens before you have joined anything, and
+   the relay drops sockets that sit around without entering a room. */
+function netRoomsURL() {
+  const socketURL = netWsURL();
+  if (!socketURL) return null;
+  try {
+    const u = new URL(socketURL);
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = '/rooms';
+    u.search = '';
+    return u.toString();
+  } catch (e) {
+    return null;
+  }
+}
+
+
+function netRoomsPanelOpen() {
+  const title = document.getElementById('title');
+  const menu = document.getElementById('menu');
+  return !!title && !title.classList.contains('off') &&
+         !!menu && !menu.hidden && !menu.classList.contains('pause');
+}
+
+function netOpenJoinPanel(roomCode) {
+  const menu = document.getElementById('menu');
+  const settings = document.getElementById('settingsPanel');
+  const createPanel = document.getElementById('createRoomPanel');
+  const joinPanel = document.getElementById('joinRoomPanel');
+  const input = document.getElementById('roomCode');
+  if (settings) settings.hidden = true;
+  if (createPanel) createPanel.hidden = true;
+  if (menu) menu.hidden = true;
+  if (input && roomCode) input.value = NETP.normalizeRoomCode(roomCode);
+  if (joinPanel) joinPanel.hidden = false;
+  if (input) input.focus();
+}
+function netRenderRooms(rooms, message) {
+  const list = document.getElementById('roomList');
+  if (!list) return;
+  list.innerHTML = '';
+
+  if (!rooms || !rooms.length) {
+    const empty = document.createElement('li');
+    empty.className = 'rooms-empty';
+    empty.textContent = message || '暂时没有可加入的房间，创建一个吧。';
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const room of rooms) {
+    const li = document.createElement('li');
+
+    const code = document.createElement('strong');
+    code.textContent = room.code;
+    li.appendChild(code);
+
+    const summary = document.createElement('div');
+    summary.className = 'room-summary';
+    const roomName = document.createElement('span');
+    roomName.textContent = (room.locked ? '🔒 ' : '') + room.name;
+    const host = document.createElement('small');
+    host.textContent = '房主：' + room.host;
+    summary.append(roomName, host);
+    li.appendChild(summary);
+
+    const seats = document.createElement('b');
+    seats.textContent = room.players + '/' + room.max + ' 真人 · ' + room.bots + ' 机器人';
+    li.appendChild(seats);
+
+    const join = document.createElement('button');
+    join.className = 'mini-btn';
+    join.type = 'button';
+    join.textContent = '加入';
+    join.addEventListener('click', () => {
+      const password = document.getElementById('joinPassword');
+      if (room.locked && password && !password.value) {
+        netStatus('该房间需要密码，请输入后再加入。', 'error');
+        netOpenJoinPanel(room.code);
+        password.focus();
+        return;
+      }
+      netConnect('join', room.code);
+    });
+    li.appendChild(join);
+
+    list.appendChild(li);
+  }
+}
+
+function netRefreshRooms(manual) {
+  if (NET.roomsBusy || typeof fetch !== 'function') return;
+  if (!manual && !netRoomsPanelOpen()) return;
+
+  const url = netRoomsURL();
+  if (!url) {
+    netRenderRooms(null, '联机服务器地址无效。');
+    return;
+  }
+
+  NET.roomsBusy = true;
+  const control = typeof AbortController === 'function' ? new AbortController() : null;
+  const bail = control ? setTimeout(() => control.abort(), 4000) : 0;
+
+  fetch(url, { cache: 'no-store', signal: control ? control.signal : undefined })
+    .then(response => (response.ok ? response.json() : Promise.reject(response.status)))
+    .then(body => {
+      const rooms = NETP.cleanRoomSummaries(body && body.rooms, NETP.MAX_ROOM_LIST);
+      /* A refresh that lands after the player has already left the menu must
+         not repaint a list they can no longer act on. */
+      if (netRoomsPanelOpen()) netRenderRooms(rooms);
+    })
+    .catch(() => {
+      if (netRoomsPanelOpen())
+        netRenderRooms(null, '暂时无法连接房间服务器。');
+    })
+    .then(() => {
+      if (bail) clearTimeout(bail);
+      NET.roomsBusy = false;
+    });
+}
+
+function netSend(msg, lossy) {
+  if (!netSocketOpen()) return false;
+  if (NET.socket.bufferedAmount > 1024 * 1024) {
+    netStatus('网络延迟过高，正在断开连接。', 'error');
+    try { NET.socket.close(1013, 'client backpressure'); } catch (e) {}
+    return false;
+  }
+  if (lossy && NET.socket.bufferedAmount > 128 * 1024) return false;
+  try {
+    const encoded = JSON.stringify(msg);
+    if (!encoded || (NETP && encoded.length > NETP.MAX_MESSAGE_BYTES)) return false;
+    NET.socket.send(encoded);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function netCleanMembers(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > NETP.MAX_PLAYERS) return null;
+  const ids = new Set();
+  const members = [];
+  let hosts = 0;
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+        typeof raw.id !== 'string' || !raw.id || raw.id.length > 80 ||
+        typeof raw.name !== 'string' || (raw.role !== 'host' && raw.role !== 'guest') ||
+        ids.has(raw.id)) return null;
+    const name = NETP.cleanPlayerName(raw.name);
+    if (!name) return null;
+    ids.add(raw.id);
+    if (raw.role === 'host') hosts++;
+    members.push({ id: raw.id, name: name, role: raw.role });
+  }
+  return hosts === 1 ? members : null;
+}
+
+function netCleanRoomConfig(value, humanCount) {
+  return NETP.cleanPublicRoomConfig(value, humanCount);
+}
+
+function netStatus(text, kind) {
+  const el = document.getElementById('netStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.dataset.kind = kind || '';
+}
+
+function netErrorText(code) {
+  const messages = {
+    'invalid-name': '请输入有效的玩家昵称。',
+    'server-full': '房间服务器已满，请稍后再试。',
+    'room-code-exhausted': '暂时无法创建房间，请重试。',
+    'room-not-found': '未找到这个房间，请检查房间代码。',
+    'match-started': '该房间的比赛已经开始。',
+    'room-full': '该房间人数已满。',
+    'invalid-input': '操作数据无效，请重新连接。',
+    'already-in-room': '请先离开当前房间，再加入其他房间。',
+    'guest-only': '只有加入房间的玩家可以发送操作。',
+    'host-only': '只有房主可以执行此操作。',
+    'already-started': '比赛已经开始。',
+    'invalid-snapshot': '比赛同步数据无效。',
+    'invalid-event': '比赛事件数据无效。',
+    'unknown-type': '收到无法识别的联机消息。',
+    'rate-limit': '操作过于频繁，连接已断开。',
+    'invalid-message': '联机消息无效。',
+    'invalid-shape': '联机数据格式无效。',
+    'version': '游戏版本不一致，请刷新页面后重试。',
+    'not-in-room': '请先创建或加入一个房间。',
+    'invalid-room-config': '房间名称、密码或机器人设置无效。',
+    'wrong-password': '房间密码错误。',
+    'invalid-bot-count': '机器人数超出当前房间可用范围。',
+    'config-locked': '比赛进行中不能修改房间设置。',
+    'not-enough-players': '至少需要两名参战者，请邀请玩家或添加机器人。'
+  };
+  return messages[code] || '联机服务出现错误，请稍后重试。';
+}
+
+function netRecoverVersionMismatch(message) {
+  const key = 'pastel-nuketown-version-reload';
+  const now = Date.now();
+  let lastReload = 0;
+  try { lastReload = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
+  if (now - lastReload < 15000) {
+    const expected = Number.isSafeInteger(message && message.expected)
+      ? '（服务端协议 ' + message.expected + '，当前页面协议 ' + NETP.VERSION + '）'
+      : '';
+    netStatus('页面与联机服务仍未同步' + expected + '，请稍后再试。', 'error');
+    return;
+  }
+  try { sessionStorage.setItem(key, String(now)); } catch (e) {}
+  netStatus('检测到联机版本已更新，正在自动刷新页面…');
+  setTimeout(() => location.reload(), 600);
+}
+
+function netRenderRoomConfig() {
+  const name = document.getElementById('lobbyName');
+  if (name) name.textContent = NET.config.name || '联机房间';
+  const lock = document.getElementById('lobbyLock');
+  if (lock) lock.textContent = NET.config.locked ? '🔒 需要密码' : '公开加入';
+  const bots = document.getElementById('lobbyBotCount');
+  if (bots) {
+    const maxBots = Math.max(0, NET.config.max - NET.members.length);
+    for (const option of bots.options) option.disabled = Number(option.value) > maxBots;
+    bots.value = String(Math.min(NET.config.bots, maxBots));
+    bots.disabled = !netIsHost() || NET.phase !== 'lobby';
+  }
+  const hint = document.getElementById('lobbyBotHint');
+  if (hint) hint.textContent = netIsHost() ? '房主可在开局前调整' : '仅房主可以调整';
+  const total = document.getElementById('lobbyCombatants');
+  if (total) total.textContent = '共 ' + (NET.members.length + NET.config.bots) + ' 名参战者';
+}
+
+function netShowLobby() {
+  const menu = document.getElementById('menu');
+  const lobby = document.getElementById('lobby');
+  if (menu) menu.hidden = true;
+  if (lobby) lobby.hidden = false;
+  const code = document.getElementById('lobbyCode');
+  if (code) code.textContent = NET.room || '······';
+  const start = document.getElementById('netStart');
+  const play = document.getElementById('play');
+  if (play) play.disabled = false;
+  if (start) {
+    start.hidden = !netIsHost();
+    start.disabled = NET.phase !== 'lobby';
+  }
+  netRenderMembers();
+  netRenderRoomConfig();
+}
+
+function netShowMainMenu(message) {
+  const menu = document.getElementById('menu');
+  const lobby = document.getElementById('lobby');
+  if (menu) { menu.hidden = false; menu.classList.remove('pause'); }
+  if (lobby) lobby.hidden = true;
+  const settings = document.getElementById('settingsPanel');
+  if (settings) settings.hidden = true;
+  const createPanel = document.getElementById('createRoomPanel');
+  const createConfirm = document.getElementById('createRoomConfirm');
+  if (createPanel) createPanel.hidden = true;
+  if (createConfirm) createConfirm.disabled = false;
+  const joinPanel = document.getElementById('joinRoomPanel');
+  const joinConfirm = document.getElementById('joinRoomConfirm');
+  if (joinPanel) joinPanel.hidden = true;
+  if (joinConfirm) joinConfirm.disabled = false;
+  const joinPassword = document.getElementById('joinPassword');
+  const createPassword = document.getElementById('createRoomPassword');
+  if (joinPassword) joinPassword.value = '';
+  if (createPassword) createPassword.value = '';
+  const overLobby = document.getElementById('overLobby');
+  if (overLobby) overLobby.hidden = true;
+  const play = document.getElementById('play');
+  if (play) { play.textContent = '单人游戏'; play.disabled = false; }
+  const host = document.getElementById('hostGame');
+  const join = document.getElementById('joinGame');
+  if (host) host.disabled = false;
+  if (join) join.disabled = false;
+  const note = document.getElementById('menuNote');
+  if (note) note.textContent = message ||
+    '选择一种玩法，或从下方公开房间列表快速加入。';
+  netRefreshRooms(true);
+}
+
+function netSetPauseMenu(paused) {
+  const menu = document.getElementById('menu');
+  const lobby = document.getElementById('lobby');
+  if (menu) {
+    menu.hidden = false;
+    menu.classList.toggle('pause', !!paused);
+  }
+  if (lobby) lobby.hidden = true;
+  const note = document.getElementById('menuNote');
+  if (note && paused)
+    note.textContent = netIsMultiplayer() ? '菜单打开期间，联机房间仍会继续运行。' : '游戏已暂停。';
+}
+
+function netRenderMembers() {
+  const list = document.getElementById('roster');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const member of NET.members) {
+    const li = document.createElement('li');
+    const sw = document.createElement('i');
+    const i = NET.members.indexOf(member);
+    sw.style.background = '#' + netColorForIndex(i).body.toString(16).padStart(6, '0');
+    li.appendChild(sw);
+    const name = document.createElement('span');
+    name.textContent = member.name + (member.id === NET.id ? '（你）' : '');
+    li.appendChild(name);
+    const role = document.createElement('b');
+    role.textContent = member.role === 'host' ? '房主' : '已准备';
+    li.appendChild(role);
+    list.appendChild(li);
+  }
+  const count = document.getElementById('rosterCount');
+  if (count) count.textContent = NET.members.length + ' / ' + (NETP ? NETP.MAX_PLAYERS : 4);
+  netRenderRoomConfig();
+}
+
+function netResetTransport() {
+  if (NET.connectTimer) clearTimeout(NET.connectTimer);
+  NET.connectTimer = 0;
+  if (NET.socket) {
+    NET.manualClose = true;
+    try { NET.socket.close(1000, 'leaving'); } catch (e) {}
+  }
+  NET.socket = null;
+  NET.mode = 'solo';
+  NET.phase = 'idle';
+  NET.room = '';
+  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 4 };
+  NET.id = '';
+  NET.members = [];
+  NET.round = 0;
+  NET.wanted = null;
+  NET.starting = false;
+  NET.inputSeq = 0;
+  NET.snapshotAcc = 0;
+  NET.lastSnapshotTick = -1;
+  NET.lastInputSentAt = 0;
+  NET.eventSeq = 0;
+  NET.eventQueue = [];
+  NET.lastEventSeq = 0;
+  NET.actorManifest = null;
+  NET.lastKillerId = null;
+  NET.scoreSignature = '';
+  NET.manualClose = false;
+}
+
+function netConnect(kind, requestedRoom) {
+  if (!NETP || typeof WebSocket !== 'function') {
+    netStatus('当前浏览器不支持多人联机。', 'error');
+    return;
+  }
+  const nameEl = document.getElementById('playerName');
+  const name = NETP.cleanPlayerName(nameEl && nameEl.value);
+  if (nameEl) nameEl.value = name;
+  try { localStorage.setItem('pastel-nuketown-name', name); } catch (e) {}
+  const room = NETP.normalizeRoomCode(requestedRoom || '');
+  if (kind === 'join' && room.length !== 6) {
+    netStatus('请输入六位房间代码。', 'error');
+    return;
+  }
+
+  const createOptions = kind === 'create' ? NETP.sanitizeRoomOptions({
+    name: document.getElementById('createRoomName').value,
+    password: document.getElementById('createRoomPassword').value,
+    bots: Number(document.getElementById('createBotCount').value),
+    listed: !!document.getElementById('roomPublic').checked
+  }) : null;
+  if (createOptions && !createOptions.ok) {
+    netStatus('请检查房间名称、密码和机器人设置。', 'error');
+    return;
+  }
+  const joinPassword = NETP.sanitizeRoomPassword(
+    (document.getElementById('joinPassword') || {}).value || ''
+  );
+  if (!joinPassword.ok) {
+    netStatus('房间密码过长或格式无效。', 'error');
+    return;
+  }
+
+  const listedEl = document.getElementById('roomPublic');
+  const listed = !listedEl || !!listedEl.checked;
+
+  netResetTransport();
+  NET.mode = 'connecting';
+  NET.phase = 'connecting';
+  NET.wanted = {
+    kind, name, room, listed,
+    roomName: createOptions ? createOptions.value.name : '',
+    password: createOptions ? createOptions.value.password : joinPassword.value,
+    bots: createOptions ? createOptions.value.bots : 0
+  };
+  netStatus(kind === 'create' ? '正在创建房间…' : '正在查找房间 ' + room + '…');
+  const hostBtn = document.getElementById('hostGame');
+  const joinBtn = document.getElementById('joinGame');
+  const playBtn = document.getElementById('play');
+  const createConfirm = document.getElementById('createRoomConfirm');
+  const joinConfirm = document.getElementById('joinRoomConfirm');
+  if (hostBtn) hostBtn.disabled = true;
+  if (joinBtn) joinBtn.disabled = true;
+  if (playBtn) playBtn.disabled = true;
+  if (createConfirm) createConfirm.disabled = kind === 'create';
+  if (joinConfirm) joinConfirm.disabled = kind === 'join';
+
+  const socketURL = netWsURL();
+  if (!socketURL) {
+    netResetTransport();
+    netShowMainMenu();
+    netStatus('联机服务器地址无效。', 'error');
+    return;
+  }
+
+  let ws;
+  try { ws = new WebSocket(socketURL); }
+  catch (e) {
+    netResetTransport();
+    netShowMainMenu();
+    netStatus('无法连接联机服务器。', 'error');
+    return;
+  }
+  NET.socket = ws;
+  ws.addEventListener('open', () => {
+    if (NET.socket !== ws || !NET.wanted) return;
+    const w = NET.wanted;
+    if (w.kind === 'create') {
+      netSend({
+        t: 'create', v: NETP.VERSION, name: w.name,
+        roomName: w.roomName, password: w.password,
+        bots: w.bots, listed: w.listed
+      });
+    } else {
+      netSend({
+        t: 'join', v: NETP.VERSION, room: w.room, name: w.name, password: w.password
+      });
+    }
+  });
+  ws.addEventListener('message', e => netHandleWire(e.data));
+  ws.addEventListener('error', () => {
+    if (NET.socket === ws && NET.phase === 'connecting') {
+      netStatus('无法访问联机服务器。', 'error');
+      try { ws.close(); } catch (e) {}
+    }
+  });
+  ws.addEventListener('close', () => {
+    if (NET.socket !== ws) return;
+    const wasPlaying = NET.phase === 'playing';
+    const manual = NET.manualClose;
+    NET.socket = null;
+    if (!manual) {
+      if (wasPlaying) {
+        netEndSession('连接已中断，请返回菜单重新连接。');
+      } else {
+        NET.mode = 'solo'; NET.phase = 'idle';
+        netShowMainMenu('连接已关闭，请确认游戏服务器正在运行。');
+        netStatus('连接已关闭。', 'error');
+      }
+    }
+    if (hostBtn) hostBtn.disabled = false;
+    if (joinBtn) joinBtn.disabled = false;
+    if (playBtn) playBtn.disabled = false;
+    if (createConfirm) createConfirm.disabled = false;
+    if (joinConfirm) joinConfirm.disabled = false;
+  });
+  NET.connectTimer = setTimeout(() => {
+    if (NET.phase !== 'connecting') return;
+    netStatus('联机服务器响应超时。', 'error');
+    try { ws.close(); } catch (e) {}
+  }, 9000);
+}
+
+function netHandleWire(raw) {
+  let msg;
+  try { msg = JSON.parse(raw); } catch (e) { return; }
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+
+  if (msg.t === 'room') {
+    const members = netCleanMembers(msg.members);
+    const config = netCleanRoomConfig(msg.config, members && members.length);
+    const room = NETP.normalizeRoomCode(msg.room);
+    if (NET.phase !== 'connecting' || typeof msg.id !== 'string' || !msg.id ||
+        msg.id.length > 80 || room.length !== 6 ||
+        (msg.role !== 'host' && msg.role !== 'guest') || !members || !config ||
+        !members.some(member => member.id === msg.id && member.role === msg.role)) {
+      if (NET.socket) try { NET.socket.close(1008, 'invalid room handshake'); } catch (e) {}
+      return;
+    }
+    if (NET.connectTimer) clearTimeout(NET.connectTimer);
+    NET.connectTimer = 0;
+    NET.id = msg.id;
+    NET.room = room;
+    NET.mode = msg.role === 'host' ? 'host' : 'guest';
+    NET.phase = 'lobby';
+    NET.members = members;
+    NET.config = config;
+    const createPanel = document.getElementById('createRoomPanel');
+    const createConfirm = document.getElementById('createRoomConfirm');
+    if (createPanel) createPanel.hidden = true;
+    if (createConfirm) createConfirm.disabled = false;
+    const joinPanel = document.getElementById('joinRoomPanel');
+    const joinConfirm = document.getElementById('joinRoomConfirm');
+    if (joinPanel) joinPanel.hidden = true;
+    if (joinConfirm) joinConfirm.disabled = false;
+    const joinPassword = document.getElementById('joinPassword');
+    const createPassword = document.getElementById('createRoomPassword');
+    if (joinPassword) joinPassword.value = '';
+    if (createPassword) createPassword.value = '';
+    /* Adopt the room's round at the handshake. Joining a room that has
+       already played a round leaves NET.round behind otherwise, and every
+       subsequent `start` looks like it skipped ahead and gets ignored. */
+    NET.round = Number.isSafeInteger(msg.round) && msg.round >= 0 ? msg.round : 0;
+    netShowLobby();
+    netStatus(netIsHost() ? '房间已创建，分享代码后即可开始比赛。'
+      : '已加入房间，正在等待房主开始比赛。');
+    return;
+  }
+  if (msg.t === 'members') {
+    const members = netCleanMembers(msg.members);
+    const config = netCleanRoomConfig(msg.config, members && members.length);
+    if (!netIsMultiplayer() || !members || !config || !members.some(member => member.id === NET.id)) return;
+    NET.members = members;
+    NET.config = config;
+    netRenderMembers();
+    if (netIsHost() && NET.phase === 'playing') netPruneDepartedPlayers();
+    return;
+  }
+  if (msg.t === 'config') {
+    const config = netCleanRoomConfig(msg.config, NET.members.length);
+    if (!netIsMultiplayer() || NET.phase !== 'lobby' || !config) return;
+    NET.config = config;
+    netRenderRoomConfig();
+    return;
+  }
+  if (msg.t === 'start') {
+    const members = netCleanMembers(msg.members);
+    const config = netCleanRoomConfig(msg.config, members && members.length);
+    /* Rounds only ever move forward. Requiring exactly +1 breaks any client
+       whose baseline came from the handshake rather than from round 1. */
+    if (!netIsMultiplayer() || !Number.isSafeInteger(msg.round) ||
+        msg.round <= NET.round || !members || !config ||
+        !members.some(member => member.id === NET.id)) return;
+    NET.round = msg.round;
+    NET.members = members;
+    NET.config = config;
+    NET.starting = false;
+    netBeginMatch();
+    return;
+  }
+  if (msg.t === 'lobby' && netIsGuest() && NET.phase === 'playing' &&
+      msg.round === NET.round) {
+    const config = netCleanRoomConfig(msg.config, NET.members.length);
+    if (!config) return;
+    NET.config = config;
+    NET.phase = 'lobby';
+    netShowRemoteMatchOver(typeof msg.winner === 'string' ? msg.winner : null);
+    return;
+  }
+  if (msg.t === 'input' && netIsHost() && NET.phase === 'playing' &&
+      msg.round === NET.round && typeof msg.from === 'string') {
+    const a = G.actors.find(x => x.controller === 'remote' && x.netId === msg.from);
+    if (!a) return;
+    const checked = NETP.sanitizeInput(msg, a.lastInputSeq);
+    if (!checked.ok) return;
+    a.netInput = checked.value;
+    a.lastInputSeq = checked.value.seq;
+    a.netInputAt = G.time;
+    return;
+  }
+  if (msg.t === 'snapshot' && netIsGuest() && NET.phase === 'playing' &&
+      msg.round === NET.round) {
+    netApplySnapshot(msg);
+    return;
+  }
+  if (msg.t === 'event' && netIsGuest() && NET.phase === 'playing' &&
+      msg.round === NET.round && Array.isArray(msg.events) && msg.events.length <= 256) {
+    for (const event of msg.events) netApplyEvent(event);
+    return;
+  }
+  if (msg.t === 'room-closed') {
+    netEndSession('房主已关闭房间。');
+    return;
+  }
+  if (msg.t === 'error') {
+    if (msg.code === 'version') {
+      NET.starting = false;
+      netResetTransport();
+      netShowMainMenu();
+      netRecoverVersionMismatch(msg);
+      return;
+    }
+    const errorText = netErrorText(msg.code);
+    NET.starting = false;
+    if (NET.phase === 'connecting') {
+      netResetTransport();
+      netShowMainMenu();
+      netStatus(errorText, 'error');
+    } else {
+      const start = document.getElementById('netStart');
+      const again = document.getElementById('again');
+      if (start) start.disabled = NET.phase !== 'lobby';
+      if (again && G.over && netIsHost()) {
+        again.disabled = false;
+        again.textContent = '开始下一局';
+      }
+      netRenderRoomConfig();
+      netStatus(errorText, 'error');
+    }
+  }
+}
+
+function netHostStart() {
+  if (!netIsHost() || NET.starting ||
+      (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
+  if (NET.members.length + NET.config.bots < 2) {
+    netStatus('至少需要两名参战者，请邀请玩家或添加机器人。', 'error');
+    return;
+  }
+  NET.starting = true;
+  const start = document.getElementById('netStart');
+  const again = document.getElementById('again');
+  if (start) start.disabled = true;
+  if (again && G.over) {
+    again.disabled = true;
+    again.textContent = '正在开始…';
+  }
+  netStatus('正在开始比赛…');
+  if (!netSend({ t: 'start', v: NETP.VERSION })) {
+    NET.starting = false;
+    if (start) start.disabled = false;
+    if (again && G.over) {
+      again.disabled = false;
+      again.textContent = '开始下一局';
+    }
+    netStatus('比赛启动失败，请重试。', 'error');
+  }
+}
+
+function netBeginMatch() {
+  NET.phase = 'playing';
+  NET.starting = false;
+  NET.inputSeq = 0;
+  NET.snapshotAcc = 0;
+  NET.lastSnapshotTick = -1;
+  NET.lastInputSentAt = 0;
+  NET.eventSeq = 0;
+  NET.eventQueue = [];
+  NET.lastEventSeq = 0;
+  NET.actorManifest = null;
+  NET.lastKillerId = null;
+  NET.scoreSignature = '';
+  IN.firing = false;
+  IN._heldSemi = false;
+  IN.fireSeq = 0;
+  IN.reloadSeq = 0;
+  startMatch();
+  if (netIsHost()) {
+    /* Establish the actor manifest before the first combat event can race
+       ahead of it on a guest connection. */
+    NET.snapshotAcc = 0.05;
+    netAfterSimulation(0);
+  }
+  if (netIsMultiplayer()) {
+    /* A message from the host is not a browser user gesture, so Pointer Lock
+       cannot reliably start here. Leave a one-click deploy card. The host
+       keeps simulating with neutral input while its card is open. */
+    setPaused(true);
+    document.getElementById('play').textContent = '进入战场';
+    const note = document.getElementById('menuNote');
+    if (note) note.textContent = '比赛已经开始，点击进入战场。';
+  }
+  netStatus('');
+  showHint(netIsHost() ? '你是本房间房主' : '已连接到房间 ' + NET.room);
+}
+
+function netLeaveLobby() {
+  netResetTransport();
+  netShowMainMenu();
+  netStatus('');
+}
+
+function netReturnToLobby() {
+  if (!netIsMultiplayer() || NET.phase !== 'lobby') return;
+  IN.firing = false;
+  exitPointerLock();
+  document.getElementById('hud').classList.add('hide');
+  document.getElementById('dead').classList.add('off');
+  document.getElementById('over').classList.add('off');
+  restoreBoard();
+  document.getElementById('title').classList.remove('off');
+  G.started = false;
+  G.over = false;
+  G.paused = false;
+  G.winner = null;
+  netShowLobby();
+  netStatus(netIsHost() ? '可调整机器人数，准备好后开始下一局。' : '正在等待房主开始下一局。');
+}
+
+function netEndSession(message) {
+  exitPointerLock();
+  IN.firing = false;
+  IN.sprinting = false;
+  document.getElementById('hud').classList.add('hide');
+  document.getElementById('dead').classList.add('off');
+  document.getElementById('over').classList.add('off');
+  restoreBoard();
+  document.getElementById('title').classList.remove('off');
+  G.started = false;
+  G.over = false;
+  G.paused = false;
+  G.winner = null;
+  netResetTransport();
+  netShowMainMenu(message);
+  netStatus('');
+}
+
+function netPruneDepartedPlayers() {
+  const live = new Set(NET.members.map(m => m.id));
+  for (const a of G.actors.slice()) {
+    if (a.controller === 'remote' && !live.has(a.netId)) detachActor(a);
+  }
+  refreshBoard();
+}
+
+function netActorId(a) {
+  return a && (a.netId || ('actor-' + a.id));
+}
+
+function netRound(v) { return Math.round(v * 1000) / 1000; }
+function netPackActor(a) {
+  return {
+    id: a.id,
+    netId: netActorId(a),
+    name: a.name,
+    human: !!a.isHuman,
+    colors: { body: a.colors.body, trim: a.colors.trim, name: a.colors.name || '' },
+    pos: [netRound(a.pos.x), netRound(a.pos.y), netRound(a.pos.z)],
+    vel: [netRound(a.vel.x), netRound(a.vel.y), netRound(a.vel.z)],
+    yaw: netRound(a.yaw),
+    pitch: netRound(a.pitch),
+    aimYaw: netRound(a.aimYaw),
+    aimPitch: netRound(a.aimPitch),
+    bodyYaw: netRound(a.bodyYaw),
+    onGround: !!a.onGround,
+    aiming: !!a.aiming,
+    health: netRound(a.health),
+    maxHealth: a.maxHealth,
+    alive: !!a.alive,
+    deathT: netRound(a.deathT),
+    respawnT: netRound(a.respawnT),
+    shield: netRound(a.shield),
+    weapon: a.weapon,
+    ammo: a.ammo,
+    reserve: a.reserve,
+    reloadT: netRound(a.reloadT),
+    kills: a.kills,
+    deaths: a.deaths,
+    streak: a.streak,
+    bestStreak: a.bestStreak,
+    lastHitBy: a.lastHitBy
+  };
+}
+
+function netFlushEvents() {
+  if (!NET.eventQueue.length) return;
+  const events = NET.eventQueue.splice(0, NET.eventQueue.length);
+  netSend({
+    t: 'event',
+    v: NETP.VERSION,
+    round: NET.round,
+    events: events
+  });
+}
+
+function netAfterSimulation(dt, force) {
+  if (!netIsHost() || NET.phase !== 'playing' || !netSocketOpen()) return;
+  NET.snapshotAcc += dt;
+  if (!force && NET.snapshotAcc < 0.05) return;
+  NET.snapshotAcc = force ? 0 : NET.snapshotAcc % 0.05;
+  netSend({
+    t: 'snapshot',
+    v: NETP.VERSION,
+    round: NET.round,
+    tick: G.tick,
+    time: netRound(G.time),
+    actors: G.actors.map(netPackActor),
+    over: !!G.over,
+    winner: G.winner ? netActorId(G.winner) : null
+  }, !force);
+  netFlushEvents();
+}
+
+function netFrame(now) {
+  if (!netIsGuest() || NET.phase !== 'playing' || !G.player || !netSocketOpen()) return;
+  if (now - NET.lastInputSentAt < 33) return;
+  NET.lastInputSentAt = now;
+  const active = G.started && !G.paused && !G.over && G.player.alive;
+  const p = G.player;
+  netSend({
+    t: 'input',
+    v: NETP.VERSION,
+    round: NET.round,
+    seq: ++NET.inputSeq,
+    fwd: active ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0,
+    strafe: active ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0,
+    jump: active && !!KEY.Space,
+    sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
+    fire: active && !!IN.firing,
+    fireSeq: IN.fireSeq,
+    reloadSeq: IN.reloadSeq,
+    yaw: p.yaw,
+    pitch: p.pitch,
+    weapon: p.weapon
+  });
+}
+
+function netFiniteIn(value, min, max) {
+  return Number.isFinite(value) && value >= min && value <= max;
+}
+
+function netSafeCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000;
+}
+
+function netValidActorState(s) {
+  const b = MAP.bounds;
+  return !!(s && typeof s === 'object' && !Array.isArray(s) &&
+    Number.isSafeInteger(s.id) && s.id > 0 && s.id <= 100_000 &&
+    typeof s.netId === 'string' && s.netId.length > 0 && s.netId.length <= 80 &&
+    typeof s.name === 'string' && !!NETP.cleanPlayerName(s.name) &&
+    typeof s.human === 'boolean' &&
+    s.colors && typeof s.colors === 'object' && !Array.isArray(s.colors) &&
+    Number.isSafeInteger(s.colors.body) && s.colors.body >= 0 && s.colors.body <= 0xffffff &&
+    Number.isSafeInteger(s.colors.trim) && s.colors.trim >= 0 && s.colors.trim <= 0xffffff &&
+    typeof s.colors.name === 'string' && s.colors.name.length <= 40 &&
+    Array.isArray(s.pos) && s.pos.length === 3 &&
+    netFiniteIn(s.pos[0], b.minX - 3, b.maxX + 3) &&
+    netFiniteIn(s.pos[1], -2, 20) &&
+    netFiniteIn(s.pos[2], b.minZ - 3, b.maxZ + 3) &&
+    Array.isArray(s.vel) && s.vel.length === 3 &&
+    s.vel.every(value => netFiniteIn(value, -80, 80)) &&
+    netFiniteIn(s.yaw, -100, 100) && netFiniteIn(s.pitch, -2, 2) &&
+    netFiniteIn(s.aimYaw, -100, 100) && netFiniteIn(s.aimPitch, -2, 2) &&
+    netFiniteIn(s.bodyYaw, -100, 100) &&
+    typeof s.onGround === 'boolean' && typeof s.aiming === 'boolean' &&
+    netFiniteIn(s.health, 0, 500) && netFiniteIn(s.maxHealth, 1, 500) &&
+    typeof s.alive === 'boolean' &&
+    netFiniteIn(s.deathT, 0, 60) && netFiniteIn(s.respawnT, 0, 60) &&
+    netFiniteIn(s.shield, 0, 60) && !!WBY[s.weapon] &&
+    netSafeCount(s.ammo) && netSafeCount(s.reserve) &&
+    netFiniteIn(s.reloadT, 0, 60) &&
+    netSafeCount(s.kills) && netSafeCount(s.deaths) &&
+    netSafeCount(s.streak) && netSafeCount(s.bestStreak));
+}
+
+function netCreateReplica(s) {
+  const colors = { body: s.colors.body, trim: s.colors.trim, name: s.colors.name };
+  const a = makeActor({
+    id: Number.isInteger(s.id) ? s.id : undefined,
+    netId: s.netId,
+    name: NETP.cleanPlayerName(s.name),
+    controller: 'replica',
+    isHuman: !!s.human,
+    colors: colors,
+    weapon: s.weapon
+  });
+  a.pos.x = s.pos[0]; a.pos.y = s.pos[1]; a.pos.z = s.pos[2];
+  a.vel.x = s.vel[0]; a.vel.y = s.vel[1]; a.vel.z = s.vel[2];
+  a.yaw = s.yaw; a.aimYaw = s.aimYaw; a.aimPitch = s.aimPitch; a.bodyYaw = s.bodyYaw;
+  attachCharacter(a);
+  G.actors.push(a);
+  return a;
+}
+
+function netApplyActorState(a, s, local) {
+  const wasAlive = a.alive;
+  const oldHp = a.health;
+  const oldWeapon = a.weapon;
+  a.name = NETP.cleanPlayerName(s.name);
+  a.maxHealth = clamp(s.maxHealth, 1, 500);
+  a.health = clamp(s.health, 0, a.maxHealth);
+  a.alive = !!s.alive;
+  a.respawnT = Math.max(0, s.respawnT || 0);
+  a.shield = Math.max(0, s.shield || 0);
+  a.onGround = !!s.onGround;
+  a.aiming = !!s.aiming;
+  a.weapon = WBY[s.weapon] ? s.weapon : a.weapon;
+  a.ammo = Math.max(0, Math.floor(s.ammo || 0));
+  a.reserve = Math.max(0, Math.floor(s.reserve || 0));
+  a.reloadT = Math.max(0, s.reloadT || 0);
+  a.kills = Math.max(0, Math.floor(s.kills || 0));
+  a.deaths = Math.max(0, Math.floor(s.deaths || 0));
+  a.streak = Math.max(0, Math.floor(s.streak || 0));
+  a.bestStreak = Math.max(0, Math.floor(s.bestStreak || 0));
+
+  if (local) {
+    if (Number.isInteger(s.id)) a.id = s.id;
+    const dx = s.pos[0] - a.pos.x, dy = s.pos[1] - a.pos.y, dz = s.pos[2] - a.pos.z;
+    const err = Math.hypot(dx, dy, dz);
+    const correction = err > 3 ? 1 : 0.16;
+    a.pos.x += dx * correction; a.pos.y += dy * correction; a.pos.z += dz * correction;
+    a.vel.x = lerp(a.vel.x, s.vel[0], 0.3);
+    a.vel.y = lerp(a.vel.y, s.vel[1], 0.3);
+    a.vel.z = lerp(a.vel.z, s.vel[2], 0.3);
+    if (oldWeapon !== a.weapon) vmSetWeapon(a.weapon);
+    if (wasAlive && !a.alive) {
+      const killer = G.actors.find(x => x.netId === NET.lastKillerId);
+      showDeadScreen(killer || null);
+    } else if (!wasAlive && a.alive) {
+      hideDeadScreen();
+      SFX.spawn();
+      setDamageDirsCleared();
+    }
+  } else {
+    a.netTarget = {
+      pos: s.pos.slice(), vel: s.vel.slice(),
+      yaw: s.yaw, pitch: s.pitch, aimYaw: s.aimYaw,
+      aimPitch: s.aimPitch, bodyYaw: s.bodyYaw
+    };
+    if (wasAlive && !a.alive) {
+      a.deathT = 0; a.deathDir = rng() < 0.5 ? -1 : 1;
+      if (a.plate) a.plate.sprite.visible = false;
+    } else if (!wasAlive && a.alive) {
+      a.deathT = 0; a.spawnT = 0.45;
+      if (a.plate) a.plate.sprite.visible = true;
+      if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
+    }
+  }
+  if (a.plate && (oldHp !== a.health || wasAlive !== a.alive))
+    drawPlate(a.plate, a.name, a.health, a.maxHealth, a.colors.body);
+}
+
+function netApplySnapshot(msg) {
+  if (!Number.isSafeInteger(msg.tick) || msg.tick < 0 || msg.tick <= NET.lastSnapshotTick ||
+      !netFiniteIn(msg.time, 0, 100_000_000) || typeof msg.over !== 'boolean' ||
+      !Array.isArray(msg.actors) || msg.actors.length < 1 || msg.actors.length > 16) return;
+
+  const seen = new Set();
+  for (const state of msg.actors) {
+    if (!netValidActorState(state) || seen.has(state.netId)) return;
+    seen.add(state.netId);
+  }
+  if (!seen.has(NET.id)) return;
+  if (NET.actorManifest) {
+    for (const id of seen) if (!NET.actorManifest.has(id)) return;
+  } else {
+    NET.actorManifest = new Set(seen);
+  }
+  if (msg.over &&
+      (typeof msg.winner !== 'string' || !NET.actorManifest.has(msg.winner))) return;
+
+  NET.lastSnapshotTick = msg.tick;
+  G.time = lerp(G.time, msg.time, 0.16);
+
+  for (const s of msg.actors) {
+    let a;
+    if (s.netId === NET.id) {
+      a = G.player;
+      a.netId = NET.id;
+    } else {
+      a = G.actors.find(x => x.netId === s.netId);
+      if (!a) a = netCreateReplica(s);
+    }
+    netApplyActorState(a, s, a === G.player);
+  }
+  for (const a of G.actors.slice()) {
+    if (!a.isPlayer && !seen.has(a.netId)) detachActor(a);
+  }
+
+  const sig = G.actors.map(a => a.netId + ':' + a.kills + ':' + a.deaths + ':' + a.bestStreak).join('|');
+  if (sig !== NET.scoreSignature) {
+    NET.scoreSignature = sig;
+    refreshBoard();
+  }
+  if (msg.over) netShowRemoteMatchOver(msg.winner);
+}
+
+function netStepReplica(a, dt) {
+  const t = a.netTarget;
+  if (!t) return;
+  const dx = t.pos[0] - a.pos.x, dy = t.pos[1] - a.pos.y, dz = t.pos[2] - a.pos.z;
+  if (Math.hypot(dx, dy, dz) > 6) {
+    a.pos.x = t.pos[0]; a.pos.y = t.pos[1]; a.pos.z = t.pos[2];
+  } else {
+    a.pos.x = damp(a.pos.x, t.pos[0], 15, dt);
+    a.pos.y = damp(a.pos.y, t.pos[1], 15, dt);
+    a.pos.z = damp(a.pos.z, t.pos[2], 15, dt);
+  }
+  a.vel.x = damp(a.vel.x, t.vel[0], 12, dt);
+  a.vel.y = damp(a.vel.y, t.vel[1], 12, dt);
+  a.vel.z = damp(a.vel.z, t.vel[2], 12, dt);
+  a.yaw = approachAngle(a.yaw, t.yaw, dt * 14);
+  a.pitch = damp(a.pitch, t.pitch, 14, dt);
+  a.aimYaw = approachAngle(a.aimYaw, t.aimYaw, dt * 18);
+  a.aimPitch = damp(a.aimPitch, t.aimPitch, 18, dt);
+}
+
+function netSendEvent(kind, data) {
+  if (!netIsHost() || NET.phase !== 'playing') return;
+  if (NET.eventQueue.length >= 128) {
+    const expendable = NET.eventQueue.findIndex(event =>
+      event.kind === 'shot' || event.kind === 'shield');
+    NET.eventQueue.splice(expendable >= 0 ? expendable : 0, 1);
+  }
+  NET.eventQueue.push(Object.assign({ id: ++NET.eventSeq, kind: kind }, data || {}));
+}
+
+function netOnAuthoritativeShot(a, w, lines) {
+  netSendEvent('shot', { from: netActorId(a), weapon: w.id, lines: lines });
+}
+function netOnAuthoritativeShieldHit(target, from, x, y, z) {
+  netSendEvent('shield', {
+    target: netActorId(target), from: from ? netActorId(from) : null,
+    at: [x, y, z]
+  });
+}
+function netOnAuthoritativeDamage(target, from, damage, head, x, y, z) {
+  netSendEvent('damage', {
+    target: netActorId(target), from: from ? netActorId(from) : null,
+    damage: netRound(damage), head: !!head, at: [x, y, z]
+  });
+}
+function netOnAuthoritativeKill(target, from) {
+  netSendEvent('kill', {
+    target: netActorId(target), from: from ? netActorId(from) : null,
+    streak: from ? from.streak : 0
+  });
+}
+function netOnAuthoritativeRespawn(a) {
+  netSendEvent('respawn', {
+    actor: netActorId(a), at: [a.pos.x, a.pos.y, a.pos.z],
+    color: a.colors.body
+  });
+}
+function netOnAuthoritativeMatchOver(winner) {
+  if (!netIsHost() || NET.phase !== 'playing') return;
+  netSendEvent('match-over', { winner: netActorId(winner) });
+  /* The winning simulation tick may be the last tick of the round. Send its
+     state and queued events immediately, before telling the relay the room is
+     back between rounds. WebSocket ordering makes this terminal update exact. */
+  netAfterSimulation(0, true);
+  const returned = netSend({
+    t: 'lobby',
+    v: NETP.VERSION,
+    round: NET.round,
+    winner: netActorId(winner)
+  });
+  if (returned) {
+    NET.phase = 'lobby';
+    netRenderRoomConfig();
+  }
+}
+
+function netKnownActor(value) {
+  return typeof value === 'string' && NET.actorManifest && NET.actorManifest.has(value);
+}
+
+function netEventPoint(value) {
+  return Array.isArray(value) && value.length === 3 &&
+    value.every(component => netFiniteIn(component, -200, 200));
+}
+
+function netValidEvent(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e) ||
+      !Number.isSafeInteger(e.id) || e.id < 1 ||
+      typeof e.kind !== 'string') return false;
+  if (e.kind === 'shot') {
+    return netKnownActor(e.from) && !!WBY[e.weapon] &&
+      Array.isArray(e.lines) && e.lines.length <= 16 &&
+      e.lines.every(line => Array.isArray(line) && line.length === 6 &&
+        line.every(component => netFiniteIn(component, -200, 200)));
+  }
+  if (e.kind === 'shield') {
+    return netKnownActor(e.target) &&
+      (e.from === null || netKnownActor(e.from)) && netEventPoint(e.at);
+  }
+  if (e.kind === 'damage') {
+    return netKnownActor(e.target) &&
+      (e.from === null || netKnownActor(e.from)) &&
+      netFiniteIn(e.damage, 0, 500) && typeof e.head === 'boolean' &&
+      netEventPoint(e.at);
+  }
+  if (e.kind === 'kill') {
+    return netKnownActor(e.target) &&
+      (e.from === null || netKnownActor(e.from)) && netSafeCount(e.streak);
+  }
+  if (e.kind === 'respawn') {
+    return netKnownActor(e.actor) && netEventPoint(e.at) &&
+      Number.isSafeInteger(e.color) && e.color >= 0 && e.color <= 0xffffff;
+  }
+  return e.kind === 'match-over' && netKnownActor(e.winner);
+}
+
+function netShowRemoteMatchOver(winnerId) {
+  if (!G.started) return;
+  const winner = G.actors.find(actor => actor.netId === winnerId);
+  if (!winner) return;
+  const first = !G.over;
+  G.over = true;
+  G.winner = winner;
+  G.paused = false;
+  document.getElementById('title').classList.add('off');
+  const dead = document.getElementById('dead');
+  dead.classList.add('off');
+  delete dead.dataset.wasUp;
+  showOverScreen(winner);
+  if (first && winner === G.player) SFX.win();
+  exitPointerLock();
+}
+
+function netApplyEvent(e) {
+  if (!netValidEvent(e) || e.id <= NET.lastEventSeq) return;
+  NET.lastEventSeq = e.id;
+  const from = e.from ? G.actors.find(a => a.netId === e.from) : null;
+  const target = e.target ? G.actors.find(a => a.netId === e.target) : null;
+
+  if (e.kind === 'shot') {
+    if (e.from === NET.id) return;
+    if (from) { from.recoil = 1; from.aiming = true; }
+    const w = WBY[e.weapon] || WBY.smg;
+    if (Array.isArray(e.lines)) {
+      for (let i = 0; i < e.lines.length; i++) {
+        const l = e.lines[i];
+        if (!Array.isArray(l) || l.length !== 6 || !l.every(Number.isFinite)) continue;
+        if (i === 0 || e.lines.length <= 3 || i % 3 === 0)
+          fxTracer(l[0], l[1], l[2], l[3], l[4], l[5], C(from ? from.colors.trim : w.tracer));
+      }
+    }
+    if (from) SFX.shoot(w.id, from.pos.x, from.pos.y + 1.3, from.pos.z);
+  } else if (e.kind === 'shield') {
+    if (target && Array.isArray(e.at)) fxShieldHit(target, e.at[0], e.at[1], e.at[2]);
+  } else if (e.kind === 'damage') {
+    if (e.from === NET.id && Array.isArray(e.at)) {
+      SFX.hit(!!e.head);
+      showHitmarker(!!e.head);
+      addFloater(e.head ? Math.round(e.damage) + '!' : String(Math.round(e.damage)),
+        e.at[0], e.at[1], e.at[2], e.head ? '#fff0a8' : '#ffffff', !!e.head);
+    }
+    if (e.target === NET.id) {
+      SFX.hurt(); flashDamage(); fxShake(0.18);
+      if (from) addDamageDir(from);
+    }
+  } else if (e.kind === 'kill') {
+    if (target) addKillFeed(from, target);
+    if (e.from === NET.id && target) {
+      SFX.kill();
+      addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
+      if (e.streak >= 3) showHint('连续击杀 ' + e.streak + ' 人！');
+    }
+    if (e.target === NET.id) NET.lastKillerId = e.from;
+  } else if (e.kind === 'respawn') {
+    if (e.actor === NET.id) return;
+    fxSpawnPuff(e.at[0], e.at[1], e.at[2], C(e.color));
+  } else if (e.kind === 'match-over') {
+    netShowRemoteMatchOver(e.winner);
+  }
+}
+
+function initNetworkUI() {
+  const name = document.getElementById('playerName');
+  if (name) {
+    let saved = '';
+    try { saved = localStorage.getItem('pastel-nuketown-name') || ''; } catch (e) {}
+    name.value = NETP.cleanPlayerName(saved || ('玩家' + randi(10, 99)));
+    name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
+  }
+  const roomInput = document.getElementById('roomCode');
+  const invited = NETP.normalizeRoomCode(QS.get('room') || '');
+  if (roomInput && invited) roomInput.value = invited;
+  const note = document.getElementById('menuNote');
+  if (note && invited) note.textContent = '已识别邀请链接，输入昵称后即可加入房间 ' + invited + '。';
+
+  const createPanel = document.getElementById('createRoomPanel');
+  const createConfirm = document.getElementById('createRoomConfirm');
+  const createCancel = document.getElementById('createRoomCancel');
+  document.getElementById('hostGame').addEventListener('click', () => {
+    const settings = document.getElementById('settingsPanel');
+    if (settings) settings.hidden = true;
+    const menu = document.getElementById('menu');
+    if (menu) menu.hidden = true;
+    createPanel.hidden = false;
+    const roomName = document.getElementById('createRoomName');
+    if (roomName) { roomName.focus(); roomName.select(); }
+  });
+  createCancel.addEventListener('click', () => {
+    createPanel.hidden = true;
+    const menu = document.getElementById('menu');
+    if (menu) menu.hidden = false;
+    document.getElementById('createRoomPassword').value = '';
+    netStatus('');
+    netRefreshRooms(true);
+  });
+  createConfirm.addEventListener('click', () => netConnect('create'));
+  const joinPanel = document.getElementById('joinRoomPanel');
+  const joinConfirm = document.getElementById('joinRoomConfirm');
+  const joinCancel = document.getElementById('joinRoomCancel');
+  document.getElementById('joinGame').addEventListener('click', () => netOpenJoinPanel(roomInput.value));
+  joinCancel.addEventListener('click', () => {
+    joinPanel.hidden = true;
+    const menu = document.getElementById('menu');
+    if (menu) menu.hidden = false;
+    document.getElementById('joinPassword').value = '';
+    netStatus('');
+    netRefreshRooms(true);
+  });
+  joinConfirm.addEventListener('click', () => netConnect('join', roomInput.value));
+
+  const refresh = document.getElementById('refreshRooms');
+  if (refresh) refresh.addEventListener('click', () => netRefreshRooms(true));
+  netRefreshRooms(true);
+  /* Poll only while the setup menu is actually on screen — netRefreshRooms
+     bails out on its own once the match starts or the pause card is up. */
+  NET.roomsTimer = setInterval(() => netRefreshRooms(false), 5000);
+
+  roomInput.addEventListener('input', () => {
+    roomInput.value = NETP.normalizeRoomCode(roomInput.value);
+  });
+  roomInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') joinConfirm.click();
+  });
+  const joinPassword = document.getElementById('joinPassword');
+  if (joinPassword) joinPassword.addEventListener('keydown', e => {
+    if (e.key === 'Enter') joinConfirm.click();
+  });
+  for (const id of ['createRoomName', 'createRoomPassword', 'createBotCount']) {
+    const control = document.getElementById(id);
+    if (control) control.addEventListener('keydown', e => {
+      if (e.key === 'Enter') createConfirm.click();
+    });
+  }
+  document.getElementById('netStart').addEventListener('click', netHostStart);
+  document.getElementById('netLeave').addEventListener('click', netLeaveLobby);
+  const botSelect = document.getElementById('lobbyBotCount');
+  if (botSelect) botSelect.addEventListener('change', () => {
+    const bots = Number(botSelect.value);
+    const maxBots = NET.config.max - NET.members.length;
+    if (!netIsHost() || NET.phase !== 'lobby' || !Number.isSafeInteger(bots) ||
+        bots < 0 || bots > maxBots) {
+      botSelect.value = String(NET.config.bots);
+      return;
+    }
+    botSelect.disabled = true;
+    if (!netSend({ t: 'configure', v: NETP.VERSION, bots })) {
+      botSelect.disabled = false;
+      botSelect.value = String(NET.config.bots);
+      netStatus('机器人设置发送失败，请重试。', 'error');
+    }
+  });
+  document.getElementById('copyRoom').addEventListener('click', async () => {
+    const u = new URL(location.href);
+    u.searchParams.set('room', NET.room);
+    u.searchParams.delete('autostart');
+    try {
+      await navigator.clipboard.writeText(u.toString());
+      netStatus('邀请链接已复制！');
+    } catch (e) {
+      netStatus('房间代码：' + NET.room);
+    }
+  });
+}
