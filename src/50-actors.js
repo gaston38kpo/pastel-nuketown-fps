@@ -259,6 +259,8 @@ function animateCharacter(ch, a, dt, t) {
     const sc = 1 - smoothstep(clamp((a.deathT - 1.1) / 0.7, 0, 1));
     ch.root.scale.setScalar(Math.max(0.001, sc));
     ch.legL.rotation.x = -0.5; ch.legR.rotation.x = 0.35;
+    ch.legL.rotation.z = 0; ch.legR.rotation.z = 0;
+    ch.legL.position.y = CH.legTop; ch.legR.position.y = CH.legTop;
     ch.armL.rotation.z = 0.9; ch.armR.rotation.z = -1.1;
     ch.armL.rotation.x = 0.6; ch.armR.rotation.x = 0.4;
     return;
@@ -290,16 +292,20 @@ function animateCharacter(ch, a, dt, t) {
   a.gait += dt * (2.0 + spd * 1.85);
   const sw = Math.sin(a.gait) * stride;
   const sw2 = Math.cos(a.gait * 2) * stride;
+  const cr = clamp(a.crouch || 0, 0, 1);
+  const sink = cr * CROUCH.drop;
 
   if (a.onGround) {
-    ch.legL.rotation.x = damp(ch.legL.rotation.x,  sw * 0.95, 20, dt);
-    ch.legR.rotation.x = damp(ch.legR.rotation.x, -sw * 0.95, 20, dt);
-    ch.hips.position.y = damp(ch.hips.position.y, Math.abs(sw2) * 0.035 - stride * 0.02, 16, dt);
+    ch.legL.rotation.x = damp(ch.legL.rotation.x,  sw * 0.95 * (1 - 0.45 * cr) + cr * 0.34, 20, dt);
+    ch.legR.rotation.x = damp(ch.legR.rotation.x, -sw * 0.95 * (1 - 0.45 * cr) - cr * 0.34, 20, dt);
+    ch.hips.position.y = damp(ch.hips.position.y, Math.abs(sw2) * 0.035 - stride * 0.02 - sink, 16, dt);
   } else {
-    ch.legL.rotation.x = damp(ch.legL.rotation.x, -0.45, 9, dt);
-    ch.legR.rotation.x = damp(ch.legR.rotation.x,  0.30, 9, dt);
-    ch.hips.position.y = damp(ch.hips.position.y, 0, 9, dt);
+    ch.legL.rotation.x = damp(ch.legL.rotation.x, -0.45 + cr * 0.34, 9, dt);
+    ch.legR.rotation.x = damp(ch.legR.rotation.x,  0.30 - cr * 0.34, 9, dt);
+    ch.hips.position.y = damp(ch.hips.position.y, -sink, 9, dt);
   }
+  ch.legL.rotation.z = damp(ch.legL.rotation.z, -0.32 * cr, 14, dt);
+  ch.legR.rotation.z = damp(ch.legR.rotation.z,  0.32 * cr, 14, dt);
 
   // --- arms: raised into a firing pose when engaged, swinging otherwise ---
   const aimUp = a.aiming ? 1 : 0;
@@ -320,4 +326,7 @@ function animateCharacter(ch, a, dt, t) {
   ch.hips.rotation.z = damp(ch.hips.rotation.z, -a.flinch * 0.3, 12, dt);
   // idle breathe
   if (!moving) ch.hips.position.y += Math.sin(t * 1.9 + a.id) * 0.006;
+  // keep the boots planted while the hips sink/rise
+  const legY = CH.legTop - ch.hips.position.y;
+  ch.legL.position.y = legY; ch.legR.position.y = legY;
 }

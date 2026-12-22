@@ -10,6 +10,7 @@ const CFG = {
   spawnShield: 1.6,
   playerSpeed: 5.9,
   sprintMul: 1.42,
+  crouchMul: 0.55,
   botSpeed: 5.3,
   accelGround: 13,
   accelAir: 2.6
@@ -41,6 +42,7 @@ function makeActor(opts) {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     yaw: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
     bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false, ads: false,
+    crouched: false, crouch: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
@@ -110,6 +112,7 @@ function respawnActor(a, instant) {
   a.yaw = spawnYaw; a.pitch = 0;
   a.aimYaw = spawnYaw; a.aimPitch = 0; a.bodyYaw = spawnYaw + Math.PI;
   a.health = a.maxHealth; a.alive = true; a.ads = false;
+  a.crouched = false; a.crouch = 0;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
   a.shield = CFG.spawnShield;
   a.streak = 0;
@@ -210,15 +213,17 @@ function fallbackThink(a, dt) {
   for (const o of G.actors) {
     if (o === a || !o.alive) continue;
     const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
-    if (d < bd && canSee(a.pos.x, a.pos.y + ACT.eye, a.pos.z, o.pos.x, o.pos.y + HIT.headY, o.pos.z)) { bd = d; tgt = o; }
+    const oy = o.pos.y + HIT.headY - CROUCH.drop * (o.crouch || 0);
+    if (d < bd && canSee(a.pos.x, a.pos.y + ACT.eye, a.pos.z, o.pos.x, oy, o.pos.z)) { bd = d; tgt = o; }
   }
   /* NB: like bots.js, this emits CONTRACT yaw — stepBot flips it back. */
   const out = { moveX: Math.cos(a._fbA), moveZ: Math.sin(a._fbA), jump: false,
                 aimYaw: yawFlip(a.aimYaw), aimPitch: 0, fire: false, reload: a.ammo <= 0, targetId: null, state: 'wander' };
   if (tgt) {
     const want = Math.atan2(tgt.pos.z - a.pos.z, tgt.pos.x - a.pos.x);
+    const ty = tgt.pos.y + HIT.headY - CROUCH.drop * (tgt.crouch || 0);
     out.aimYaw = approachAngle(yawFlip(a.aimYaw), want, dt * 3.4);
-    out.aimPitch = Math.atan2((tgt.pos.y + HIT.headY) - (a.pos.y + ACT.eye), bd);
+    out.aimPitch = Math.atan2(ty - (a.pos.y + ACT.eye), bd);
     out.fire = Math.abs(angDelta(out.aimYaw, want)) < 0.09;
     out.targetId = tgt.id; out.state = 'engage';
     out.moveX = Math.cos(a._fbA) * 0.5; out.moveZ = Math.sin(a._fbA) * 0.5;
@@ -229,7 +234,10 @@ function fallbackThink(a, dt) {
 /* =====================================================================
    COMBAT
    ===================================================================== */
-function actorEye(a) { return a.pos.y + (a.isPlayer ? ACT.eye : HIT.headY); }
+function actorEye(a) {
+  const cr = a.crouch || 0;
+  return a.pos.y + (a.isPlayer ? ACT.eye - CROUCH.eyeDrop * cr : HIT.headY - CROUCH.drop * cr);
+}
 
 function tryReload(a) {
   if (a.reloadT > 0) return;
@@ -511,17 +519,23 @@ function stepPlayer(a, dt) {
     return;
   }
   const acceptsInput = !G.paused;
+  if (acceptsInput) {
+    if (KEY.KeyC) a.crouched = true;
+    else if (a.crouched && !actorBlockedAt(a.pos.x, a.pos.y, a.pos.z, ACT.radius, ACT.height)) a.crouched = false;
+  }
+  a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
   const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
   const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
   const firing = acceptsInput && IN.firing;
   const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
   a.ads = wantAds;
-  IN.sprinting = acceptsInput && !wantAds && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
+  IN.sprinting = acceptsInput && !wantAds && !a.crouched && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
 
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   const sprinting = IN.sprinting && fwd > 0 && !firing && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.crouched) speed *= CFG.crouchMul;
   if (wantAds) speed *= ADS_SPEED_MUL;
 
   /* forward = (sin y, cos y); right = cross(forward, up) = (-cos y, sin y).
@@ -536,9 +550,9 @@ function stepPlayer(a, dt) {
   const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
   a.vel.x = damp(a.vel.x, mx, acc, dt);
   a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (acceptsInput && KEY.Space && a.onGround) { a.vel.y = JUMP_V; a.onGround = false; }
+  if (acceptsInput && KEY.Space && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
 
-  const res = moveActor(a.pos, a.vel, dt, {});
+  const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   const wasGround = a.onGround;
   a.onGround = res.onGround;
   if (!wasGround && a.onGround) { VM.landDip = 1; SFX.step(); fxShake(0.05); }
@@ -589,10 +603,12 @@ function stepRemotePlayer(a, dt) {
 
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
-    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false,
+    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false, crouch: false,
     fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
+  a.crouched = !!it.crouch;
+  a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
   a.yaw = Number.isFinite(it.yaw) ? it.yaw : a.yaw;
   a.pitch = Number.isFinite(it.pitch) ? clamp(it.pitch, -1.45, 1.45) : a.pitch;
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
@@ -608,8 +624,9 @@ function stepRemotePlayer(a, dt) {
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   a.ads = !!it.aim && a.reloadT <= 0;
-  const sprinting = !a.ads && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
+  const sprinting = !a.ads && !a.crouched && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.crouched) speed *= CFG.crouchMul;
   if (a.ads) speed *= ADS_SPEED_MUL;
 
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
@@ -620,9 +637,9 @@ function stepRemotePlayer(a, dt) {
   const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
   a.vel.x = damp(a.vel.x, mx, acc, dt);
   a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (it.jump && a.onGround) { a.vel.y = JUMP_V; a.onGround = false; }
+  if (it.jump && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
 
-  const res = moveActor(a.pos, a.vel, dt, {});
+  const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   a.onGround = res.onGround;
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;

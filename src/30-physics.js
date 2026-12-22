@@ -8,12 +8,20 @@ const SOLIDS = MAP.solids;
 const ACT = MAP.actor;               // {radius, height, eye, step}
 const GRAVITY = 26.0;
 const JUMP_V  = 8.4;
+const CROUCH = { drop: 0.48, eyeDrop: 0.50, blend: 12 };
 
 /* ---------- AABB overlap for an actor cylinder treated as a box ---- */
 function boxOverlap(s, x, y, z, r, h) {
   return x + r > s.min[0] && x - r < s.max[0] &&
          y + h > s.min[1] && y     < s.max[1] &&
          z + r > s.min[2] && z - r < s.max[2];
+}
+
+function actorBlockedAt(x, y, z, r, h) {
+  for (let k = 0; k < SOLIDS.length; k++) {
+    if (boxOverlap(SOLIDS[k], x, y, z, r, h)) return true;
+  }
+  return false;
 }
 
 /* Resolve one horizontal axis by pushing the actor back out of anything
@@ -198,7 +206,8 @@ function hitscan(ox, oy, oz, dx, dy, dz, maxT, actors, ignoreId) {
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
     if (!a.alive || a.id === ignoreId) continue;
-    const hy = a.pos.y + HIT.headY;                // head centre
+    const sink = CROUCH.drop * (a.crouch || 0);
+    const hy = a.pos.y + HIT.headY - sink;         // head centre
     const th = raySphere(ox, oy, oz, dx, dy, dz, a.pos.x, hy, a.pos.z, HIT.headR, best);
     if (th >= 0 && th < best) {
       best = th;
@@ -207,7 +216,7 @@ function hitscan(ox, oy, oz, dx, dy, dz, maxT, actors, ignoreId) {
       continue;
     }
     const tb = rayCylinder(ox, oy, oz, dx, dy, dz, a.pos.x, a.pos.z,
-                           a.pos.y + HIT.footY, a.pos.y + HIT.bodyTop, HIT.bodyR, best);
+                           a.pos.y + HIT.footY, a.pos.y + HIT.bodyTop - sink, HIT.bodyR, best);
     if (tb >= 0 && tb < best) {
       best = tb;
       res = { kind: 'actor', actor: a, head: false, dist: tb,

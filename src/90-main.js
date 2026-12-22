@@ -48,7 +48,7 @@ function updateCamera(dt) {
   const bx = Math.cos(VM.bobT) * bobA * 0.6;
   const by = Math.abs(Math.sin(VM.bobT)) * -bobA;
 
-  camera.position.set(p.pos.x + bx, p.pos.y + ACT.eye + by - VM.landDip * 0.16, p.pos.z);
+  camera.position.set(p.pos.x + bx, p.pos.y + ACT.eye - CROUCH.eyeDrop * (p.crouch || 0) + by - VM.landDip * 0.16, p.pos.z);
   /* +PI because a three.js camera looks down -Z but engine yaw 0 means +Z.
      Without it you shoot and walk exactly opposite to where you're looking. */
   camera.rotation.set(p.pitch, p.yaw + Math.PI, 0);
@@ -162,6 +162,7 @@ function frame(now) {
       onGround: G.player ? G.player.onGround : true,
       lookDX: IN.lookDX, lookDY: IN.lookDY,
       sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing,
+      crouch: G.player ? (G.player.crouch || 0) : 0,
       ads: !G.paused && !!(G.player && G.player.ads)
     });
     animateAll(dt);
@@ -387,7 +388,7 @@ window.NUKETOWN_DEBUG = {
       const gw = WBY[p.weapon];
       p.ammo = gw.mag; p.reserve = gw.reserve;
       vmSetWeapon(p.weapon, true);
-      VM.swapT = 0; VM.sprint = 0; VM.recoil = 0; VM.rot = 0;
+      VM.swapT = 0; VM.sprint = 0; VM.recoil = 0; VM.rot = 0; VM.crouch = 0;
       camera.position.set(p.pos.x, p.pos.y + ACT.eye, p.pos.z);
       camera.rotation.set(p.pitch, p.yaw + Math.PI, 0);
       updateViewmodel(FIXED, { vel: p.vel, onGround: true, lookDX: 0, lookDY: 0, sprinting: false, firing: false });
@@ -442,7 +443,7 @@ window.NUKETOWN_DEBUG = {
       actors: G.actors.map(a => ({
         name: a.name, isPlayer: a.isPlayer, alive: a.alive,
         hp: Math.round(a.health), kills: a.kills, deaths: a.deaths,
-        state: a.state, weapon: a.weapon,
+        state: a.state, weapon: a.weapon, crouched: !!a.crouched,
         pos: [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2)]
       }))
     };

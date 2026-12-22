@@ -590,7 +590,8 @@
   }
 
   function actorEyeY(nav, actor) {
-    return finite(actor.pos && actor.pos.y, 0) + (nav.actor ? nav.actor.eye : 1.62);
+    var crouch = clamp(finite(actor.crouch, 0), 0, 1) * 0.48;   // matches CROUCH.drop in 30-physics.js
+    return finite(actor.pos && actor.pos.y, 0) + (nav.actor ? nav.actor.eye : 1.62) - crouch;
   }
 
   function safeCanSee(view, a, b) {

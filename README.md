@@ -60,6 +60,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | R | Reload |
 | Shift | Sprint |
 | Space | Jump |
+| C (hold) | Crouch |
 | Tab (hold) | Scoreboard |
 | Esc | Release pointer / pause |
 

@@ -24,6 +24,7 @@ function validInput(overrides) {
     strafe: -0.25,
     jump: false,
     sprint: true,
+    crouch: false,
     fire: false,
     aim: false,
     fireSeq: 0,
@@ -229,6 +230,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     fwd: 4,
     strafe: -3,
     jump: true,
+    crouch: true,
     fire: true,
     aim: true,
     fireSeq: 7,
@@ -251,6 +253,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     strafe: -1,
     jump: true,
     sprint: true,
+    crouch: true,
     fire: true,
     aim: true,
     fireSeq: 7,
@@ -259,6 +262,14 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     weapon: 'rifle',
     reloadSeq: 5
   });
+});
+
+test('crouch defaults to false when omitted by an older client', () => {
+  const message = validInput({});
+  delete message.crouch;
+  const sanitized = Protocol.sanitizeInput(message, 0);
+  assert.equal(sanitized.ok, true);
+  assert.equal(sanitized.value.crouch, false);
 });
 
 test('rejects stale sequences, malformed controls, and unknown weapons', () => {
@@ -276,6 +287,7 @@ test('rejects stale sequences, malformed controls, and unknown weapons', () => {
     [validInput({ yaw: NaN }), 'finite'],
     [validInput({ jump: 1 }), 'booleans'],
     [validInput({ sprint: null }), 'booleans'],
+    [validInput({ crouch: 'yes' }), 'booleans'],
     [validInput({ fire: 'yes' }), 'booleans'],
     [validInput({ aim: 1 }), 'booleans'],
     [validInput({ weapon: 'laser' }), 'weapon'],

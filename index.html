@@ -502,7 +502,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     </label>
   </div>
   <div class="keys">
-    <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span>
+    <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span><span><b>C</b> Agacharse (mantener)</span>
     <span><b>Ratón</b> Mirar</span><span><b>Clic izq.</b> Disparar</span><span><b>Clic der.</b> Apuntar</span><span><b>R</b> Recargar</span>
     <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
@@ -1341,7 +1341,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
 
   function actorEyeY(nav, actor) {
-    return finite(actor.pos && actor.pos.y, 0) + (nav.actor ? nav.actor.eye : 1.62);
+    var crouch = clamp(finite(actor.crouch, 0), 0, 1) * 0.48;   // matches CROUCH.drop in 30-physics.js
+    return finite(actor.pos && actor.pos.y, 0) + (nav.actor ? nav.actor.eye : 1.62) - crouch;
   }
 
   function safeCanSee(view, a, b) {
@@ -2099,7 +2100,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     if (typeof message.jump !== 'boolean' ||
         typeof message.sprint !== 'boolean' ||
         typeof message.fire !== 'boolean' ||
-        typeof message.aim !== 'boolean') {
+        typeof message.aim !== 'boolean' ||
+        (message.crouch !== undefined && typeof message.crouch !== 'boolean')) {
       return result(false, null, 'input buttons must be booleans');
     }
     if (ALLOWED_WEAPONS.indexOf(message.weapon) === -1) {
@@ -2119,6 +2121,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       strafe: clamp(message.strafe, -1, 1),
       jump: message.jump,
       sprint: message.sprint,
+      crouch: message.crouch === true,
       fire: message.fire,
       aim: message.aim,
       fireSeq: message.fireSeq,
@@ -3485,12 +3488,20 @@ const SOLIDS = MAP.solids;
 const ACT = MAP.actor;               // {radius, height, eye, step}
 const GRAVITY = 26.0;
 const JUMP_V  = 8.4;
+const CROUCH = { drop: 0.48, eyeDrop: 0.50, blend: 12 };
 
 /* ---------- AABB overlap for an actor cylinder treated as a box ---- */
 function boxOverlap(s, x, y, z, r, h) {
   return x + r > s.min[0] && x - r < s.max[0] &&
          y + h > s.min[1] && y     < s.max[1] &&
          z + r > s.min[2] && z - r < s.max[2];
+}
+
+function actorBlockedAt(x, y, z, r, h) {
+  for (let k = 0; k < SOLIDS.length; k++) {
+    if (boxOverlap(SOLIDS[k], x, y, z, r, h)) return true;
+  }
+  return false;
 }
 
 /* Resolve one horizontal axis by pushing the actor back out of anything
@@ -3675,7 +3686,8 @@ function hitscan(ox, oy, oz, dx, dy, dz, maxT, actors, ignoreId) {
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
     if (!a.alive || a.id === ignoreId) continue;
-    const hy = a.pos.y + HIT.headY;                // head centre
+    const sink = CROUCH.drop * (a.crouch || 0);
+    const hy = a.pos.y + HIT.headY - sink;         // head centre
     const th = raySphere(ox, oy, oz, dx, dy, dz, a.pos.x, hy, a.pos.z, HIT.headR, best);
     if (th >= 0 && th < best) {
       best = th;
@@ -3684,7 +3696,7 @@ function hitscan(ox, oy, oz, dx, dy, dz, maxT, actors, ignoreId) {
       continue;
     }
     const tb = rayCylinder(ox, oy, oz, dx, dy, dz, a.pos.x, a.pos.z,
-                           a.pos.y + HIT.footY, a.pos.y + HIT.bodyTop, HIT.bodyR, best);
+                           a.pos.y + HIT.footY, a.pos.y + HIT.bodyTop - sink, HIT.bodyR, best);
     if (tb >= 0 && tb < best) {
       best = tb;
       res = { kind: 'actor', actor: a, head: false, dist: tb,
@@ -3922,7 +3934,8 @@ const VM = {
   flashT: 0,
   sprint: 0,
   landDip: 0,
-  ads: 0
+  ads: 0,
+  crouch: 0
 };
 
 function vmSetWeapon(id, instant) {
@@ -3954,6 +3967,7 @@ function updateViewmodel(dt, st) {
   VM.rotV    += -VM.rot * 190 * dt;     VM.rotV    *= Math.exp(-12 * dt);  VM.rot    += VM.rotV * dt;
 
   VM.ads = damp(VM.ads, st.ads ? 1 : 0, 14, dt);
+  VM.crouch = damp(VM.crouch, st.crouch || 0, 12, dt);
   const ads = VM.ads;
 
   // walk bob
@@ -4002,6 +4016,8 @@ function updateViewmodel(dt, st) {
   // sprint: gun swings across and down
   py -= VM.sprint * 0.10; px += VM.sprint * 0.03; pz += VM.sprint * 0.02;
   ry += VM.sprint * 0.78; rx += VM.sprint * 0.34; rz -= VM.sprint * 0.30;
+  // crouch: settle the gun a touch lower
+  py -= VM.crouch * 0.035; px -= VM.crouch * 0.012;
 
   // recoil + bob + sway + land dip
   /* Recoil pulls the gun toward the lens. It sits at pz -0.52, so the old
@@ -4299,6 +4315,8 @@ function animateCharacter(ch, a, dt, t) {
     const sc = 1 - smoothstep(clamp((a.deathT - 1.1) / 0.7, 0, 1));
     ch.root.scale.setScalar(Math.max(0.001, sc));
     ch.legL.rotation.x = -0.5; ch.legR.rotation.x = 0.35;
+    ch.legL.rotation.z = 0; ch.legR.rotation.z = 0;
+    ch.legL.position.y = CH.legTop; ch.legR.position.y = CH.legTop;
     ch.armL.rotation.z = 0.9; ch.armR.rotation.z = -1.1;
     ch.armL.rotation.x = 0.6; ch.armR.rotation.x = 0.4;
     return;
@@ -4330,16 +4348,20 @@ function animateCharacter(ch, a, dt, t) {
   a.gait += dt * (2.0 + spd * 1.85);
   const sw = Math.sin(a.gait) * stride;
   const sw2 = Math.cos(a.gait * 2) * stride;
+  const cr = clamp(a.crouch || 0, 0, 1);
+  const sink = cr * CROUCH.drop;
 
   if (a.onGround) {
-    ch.legL.rotation.x = damp(ch.legL.rotation.x,  sw * 0.95, 20, dt);
-    ch.legR.rotation.x = damp(ch.legR.rotation.x, -sw * 0.95, 20, dt);
-    ch.hips.position.y = damp(ch.hips.position.y, Math.abs(sw2) * 0.035 - stride * 0.02, 16, dt);
+    ch.legL.rotation.x = damp(ch.legL.rotation.x,  sw * 0.95 * (1 - 0.45 * cr) + cr * 0.34, 20, dt);
+    ch.legR.rotation.x = damp(ch.legR.rotation.x, -sw * 0.95 * (1 - 0.45 * cr) - cr * 0.34, 20, dt);
+    ch.hips.position.y = damp(ch.hips.position.y, Math.abs(sw2) * 0.035 - stride * 0.02 - sink, 16, dt);
   } else {
-    ch.legL.rotation.x = damp(ch.legL.rotation.x, -0.45, 9, dt);
-    ch.legR.rotation.x = damp(ch.legR.rotation.x,  0.30, 9, dt);
-    ch.hips.position.y = damp(ch.hips.position.y, 0, 9, dt);
+    ch.legL.rotation.x = damp(ch.legL.rotation.x, -0.45 + cr * 0.34, 9, dt);
+    ch.legR.rotation.x = damp(ch.legR.rotation.x,  0.30 - cr * 0.34, 9, dt);
+    ch.hips.position.y = damp(ch.hips.position.y, -sink, 9, dt);
   }
+  ch.legL.rotation.z = damp(ch.legL.rotation.z, -0.32 * cr, 14, dt);
+  ch.legR.rotation.z = damp(ch.legR.rotation.z,  0.32 * cr, 14, dt);
 
   // --- arms: raised into a firing pose when engaged, swinging otherwise ---
   const aimUp = a.aiming ? 1 : 0;
@@ -4360,6 +4382,9 @@ function animateCharacter(ch, a, dt, t) {
   ch.hips.rotation.z = damp(ch.hips.rotation.z, -a.flinch * 0.3, 12, dt);
   // idle breathe
   if (!moving) ch.hips.position.y += Math.sin(t * 1.9 + a.id) * 0.006;
+  // keep the boots planted while the hips sink/rise
+  const legY = CH.legTop - ch.hips.position.y;
+  ch.legL.position.y = legY; ch.legR.position.y = legY;
 }
 </script>
 <script>/* ===== src/60-fx.js ===== */
@@ -4715,6 +4740,7 @@ const CFG = {
   spawnShield: 1.6,
   playerSpeed: 5.9,
   sprintMul: 1.42,
+  crouchMul: 0.55,
   botSpeed: 5.3,
   accelGround: 13,
   accelAir: 2.6
@@ -4746,6 +4772,7 @@ function makeActor(opts) {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     yaw: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
     bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false, ads: false,
+    crouched: false, crouch: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
@@ -4815,6 +4842,7 @@ function respawnActor(a, instant) {
   a.yaw = spawnYaw; a.pitch = 0;
   a.aimYaw = spawnYaw; a.aimPitch = 0; a.bodyYaw = spawnYaw + Math.PI;
   a.health = a.maxHealth; a.alive = true; a.ads = false;
+  a.crouched = false; a.crouch = 0;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
   a.shield = CFG.spawnShield;
   a.streak = 0;
@@ -4915,15 +4943,17 @@ function fallbackThink(a, dt) {
   for (const o of G.actors) {
     if (o === a || !o.alive) continue;
     const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
-    if (d < bd && canSee(a.pos.x, a.pos.y + ACT.eye, a.pos.z, o.pos.x, o.pos.y + HIT.headY, o.pos.z)) { bd = d; tgt = o; }
+    const oy = o.pos.y + HIT.headY - CROUCH.drop * (o.crouch || 0);
+    if (d < bd && canSee(a.pos.x, a.pos.y + ACT.eye, a.pos.z, o.pos.x, oy, o.pos.z)) { bd = d; tgt = o; }
   }
   /* NB: like bots.js, this emits CONTRACT yaw — stepBot flips it back. */
   const out = { moveX: Math.cos(a._fbA), moveZ: Math.sin(a._fbA), jump: false,
                 aimYaw: yawFlip(a.aimYaw), aimPitch: 0, fire: false, reload: a.ammo <= 0, targetId: null, state: 'wander' };
   if (tgt) {
     const want = Math.atan2(tgt.pos.z - a.pos.z, tgt.pos.x - a.pos.x);
+    const ty = tgt.pos.y + HIT.headY - CROUCH.drop * (tgt.crouch || 0);
     out.aimYaw = approachAngle(yawFlip(a.aimYaw), want, dt * 3.4);
-    out.aimPitch = Math.atan2((tgt.pos.y + HIT.headY) - (a.pos.y + ACT.eye), bd);
+    out.aimPitch = Math.atan2(ty - (a.pos.y + ACT.eye), bd);
     out.fire = Math.abs(angDelta(out.aimYaw, want)) < 0.09;
     out.targetId = tgt.id; out.state = 'engage';
     out.moveX = Math.cos(a._fbA) * 0.5; out.moveZ = Math.sin(a._fbA) * 0.5;
@@ -4934,7 +4964,10 @@ function fallbackThink(a, dt) {
 /* =====================================================================
    COMBAT
    ===================================================================== */
-function actorEye(a) { return a.pos.y + (a.isPlayer ? ACT.eye : HIT.headY); }
+function actorEye(a) {
+  const cr = a.crouch || 0;
+  return a.pos.y + (a.isPlayer ? ACT.eye - CROUCH.eyeDrop * cr : HIT.headY - CROUCH.drop * cr);
+}
 
 function tryReload(a) {
   if (a.reloadT > 0) return;
@@ -5216,17 +5249,23 @@ function stepPlayer(a, dt) {
     return;
   }
   const acceptsInput = !G.paused;
+  if (acceptsInput) {
+    if (KEY.KeyC) a.crouched = true;
+    else if (a.crouched && !actorBlockedAt(a.pos.x, a.pos.y, a.pos.z, ACT.radius, ACT.height)) a.crouched = false;
+  }
+  a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
   const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
   const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
   const firing = acceptsInput && IN.firing;
   const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
   a.ads = wantAds;
-  IN.sprinting = acceptsInput && !wantAds && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
+  IN.sprinting = acceptsInput && !wantAds && !a.crouched && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
 
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   const sprinting = IN.sprinting && fwd > 0 && !firing && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.crouched) speed *= CFG.crouchMul;
   if (wantAds) speed *= ADS_SPEED_MUL;
 
   /* forward = (sin y, cos y); right = cross(forward, up) = (-cos y, sin y).
@@ -5241,9 +5280,9 @@ function stepPlayer(a, dt) {
   const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
   a.vel.x = damp(a.vel.x, mx, acc, dt);
   a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (acceptsInput && KEY.Space && a.onGround) { a.vel.y = JUMP_V; a.onGround = false; }
+  if (acceptsInput && KEY.Space && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
 
-  const res = moveActor(a.pos, a.vel, dt, {});
+  const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   const wasGround = a.onGround;
   a.onGround = res.onGround;
   if (!wasGround && a.onGround) { VM.landDip = 1; SFX.step(); fxShake(0.05); }
@@ -5294,10 +5333,12 @@ function stepRemotePlayer(a, dt) {
 
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
-    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false,
+    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false, crouch: false,
     fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
+  a.crouched = !!it.crouch;
+  a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
   a.yaw = Number.isFinite(it.yaw) ? it.yaw : a.yaw;
   a.pitch = Number.isFinite(it.pitch) ? clamp(it.pitch, -1.45, 1.45) : a.pitch;
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
@@ -5313,8 +5354,9 @@ function stepRemotePlayer(a, dt) {
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   a.ads = !!it.aim && a.reloadT <= 0;
-  const sprinting = !a.ads && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
+  const sprinting = !a.ads && !a.crouched && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.crouched) speed *= CFG.crouchMul;
   if (a.ads) speed *= ADS_SPEED_MUL;
 
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
@@ -5325,9 +5367,9 @@ function stepRemotePlayer(a, dt) {
   const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
   a.vel.x = damp(a.vel.x, mx, acc, dt);
   a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (it.jump && a.onGround) { a.vel.y = JUMP_V; a.onGround = false; }
+  if (it.jump && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
 
-  const res = moveActor(a.pos, a.vel, dt, {});
+  const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   a.onGround = res.onGround;
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
@@ -6317,6 +6359,7 @@ function netPackActor(a) {
     bodyYaw: netRound(a.bodyYaw),
     onGround: !!a.onGround,
     aiming: !!a.aiming,
+    crouch: netRound(a.crouch || 0),
     health: netRound(a.health),
     maxHealth: a.maxHealth,
     alive: !!a.alive,
@@ -6379,6 +6422,7 @@ function netFrame(now) {
     strafe: active ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0,
     jump: active && !!KEY.Space,
     sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
+    crouch: active && !!G.player.crouched,
     fire: active && !!IN.firing,
     aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
@@ -6418,6 +6462,7 @@ function netValidActorState(s) {
     netFiniteIn(s.aimYaw, -100, 100) && netFiniteIn(s.aimPitch, -2, 2) &&
     netFiniteIn(s.bodyYaw, -100, 100) &&
     typeof s.onGround === 'boolean' && typeof s.aiming === 'boolean' &&
+    (s.crouch === undefined || netFiniteIn(s.crouch, 0, 1)) &&
     netFiniteIn(s.health, 0, 500) && netFiniteIn(s.maxHealth, 1, 500) &&
     typeof s.alive === 'boolean' &&
     netFiniteIn(s.deathT, 0, 60) && netFiniteIn(s.respawnT, 0, 60) &&
@@ -6487,6 +6532,8 @@ function netApplyActorState(a, s, local) {
       setDamageDirsCleared();
     }
   } else {
+    a.crouch = clamp(Number.isFinite(s.crouch) ? s.crouch : 0, 0, 1);
+    a.crouched = a.crouch > 0.5;
     a.netTarget = {
       pos: s.pos.slice(), vel: s.vel.slice(),
       yaw: s.yaw, pitch: s.pitch, aimYaw: s.aimYaw,
@@ -7291,7 +7338,7 @@ function updateCamera(dt) {
   const bx = Math.cos(VM.bobT) * bobA * 0.6;
   const by = Math.abs(Math.sin(VM.bobT)) * -bobA;
 
-  camera.position.set(p.pos.x + bx, p.pos.y + ACT.eye + by - VM.landDip * 0.16, p.pos.z);
+  camera.position.set(p.pos.x + bx, p.pos.y + ACT.eye - CROUCH.eyeDrop * (p.crouch || 0) + by - VM.landDip * 0.16, p.pos.z);
   /* +PI because a three.js camera looks down -Z but engine yaw 0 means +Z.
      Without it you shoot and walk exactly opposite to where you're looking. */
   camera.rotation.set(p.pitch, p.yaw + Math.PI, 0);
@@ -7405,6 +7452,7 @@ function frame(now) {
       onGround: G.player ? G.player.onGround : true,
       lookDX: IN.lookDX, lookDY: IN.lookDY,
       sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing,
+      crouch: G.player ? (G.player.crouch || 0) : 0,
       ads: !G.paused && !!(G.player && G.player.ads)
     });
     animateAll(dt);
@@ -7630,7 +7678,7 @@ window.NUKETOWN_DEBUG = {
       const gw = WBY[p.weapon];
       p.ammo = gw.mag; p.reserve = gw.reserve;
       vmSetWeapon(p.weapon, true);
-      VM.swapT = 0; VM.sprint = 0; VM.recoil = 0; VM.rot = 0;
+      VM.swapT = 0; VM.sprint = 0; VM.recoil = 0; VM.rot = 0; VM.crouch = 0;
       camera.position.set(p.pos.x, p.pos.y + ACT.eye, p.pos.z);
       camera.rotation.set(p.pitch, p.yaw + Math.PI, 0);
       updateViewmodel(FIXED, { vel: p.vel, onGround: true, lookDX: 0, lookDY: 0, sprinting: false, firing: false });
@@ -7685,7 +7733,7 @@ window.NUKETOWN_DEBUG = {
       actors: G.actors.map(a => ({
         name: a.name, isPlayer: a.isPlayer, alive: a.alive,
         hp: Math.round(a.health), kills: a.kills, deaths: a.deaths,
-        state: a.state, weapon: a.weapon,
+        state: a.state, weapon: a.weapon, crouched: !!a.crouched,
         pos: [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2)]
       }))
     };

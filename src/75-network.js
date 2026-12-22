@@ -841,6 +841,7 @@ function netPackActor(a) {
     bodyYaw: netRound(a.bodyYaw),
     onGround: !!a.onGround,
     aiming: !!a.aiming,
+    crouch: netRound(a.crouch || 0),
     health: netRound(a.health),
     maxHealth: a.maxHealth,
     alive: !!a.alive,
@@ -903,6 +904,7 @@ function netFrame(now) {
     strafe: active ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0,
     jump: active && !!KEY.Space,
     sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
+    crouch: active && !!G.player.crouched,
     fire: active && !!IN.firing,
     aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
@@ -942,6 +944,7 @@ function netValidActorState(s) {
     netFiniteIn(s.aimYaw, -100, 100) && netFiniteIn(s.aimPitch, -2, 2) &&
     netFiniteIn(s.bodyYaw, -100, 100) &&
     typeof s.onGround === 'boolean' && typeof s.aiming === 'boolean' &&
+    (s.crouch === undefined || netFiniteIn(s.crouch, 0, 1)) &&
     netFiniteIn(s.health, 0, 500) && netFiniteIn(s.maxHealth, 1, 500) &&
     typeof s.alive === 'boolean' &&
     netFiniteIn(s.deathT, 0, 60) && netFiniteIn(s.respawnT, 0, 60) &&
@@ -1011,6 +1014,8 @@ function netApplyActorState(a, s, local) {
       setDamageDirsCleared();
     }
   } else {
+    a.crouch = clamp(Number.isFinite(s.crouch) ? s.crouch : 0, 0, 1);
+    a.crouched = a.crouch > 0.5;
     a.netTarget = {
       pos: s.pos.slice(), vel: s.vel.slice(),
       yaw: s.yaw, pitch: s.pitch, aimYaw: s.aimYaw,

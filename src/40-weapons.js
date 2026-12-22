@@ -197,7 +197,8 @@ const VM = {
   flashT: 0,
   sprint: 0,
   landDip: 0,
-  ads: 0
+  ads: 0,
+  crouch: 0
 };
 
 function vmSetWeapon(id, instant) {
@@ -229,6 +230,7 @@ function updateViewmodel(dt, st) {
   VM.rotV    += -VM.rot * 190 * dt;     VM.rotV    *= Math.exp(-12 * dt);  VM.rot    += VM.rotV * dt;
 
   VM.ads = damp(VM.ads, st.ads ? 1 : 0, 14, dt);
+  VM.crouch = damp(VM.crouch, st.crouch || 0, 12, dt);
   const ads = VM.ads;
 
   // walk bob
@@ -277,6 +279,8 @@ function updateViewmodel(dt, st) {
   // sprint: gun swings across and down
   py -= VM.sprint * 0.10; px += VM.sprint * 0.03; pz += VM.sprint * 0.02;
   ry += VM.sprint * 0.78; rx += VM.sprint * 0.34; rz -= VM.sprint * 0.30;
+  // crouch: settle the gun a touch lower
+  py -= VM.crouch * 0.035; px -= VM.crouch * 0.012;
 
   // recoil + bob + sway + land dip
   /* Recoil pulls the gun toward the lens. It sits at pz -0.52, so the old

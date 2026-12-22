@@ -264,7 +264,8 @@
     if (typeof message.jump !== 'boolean' ||
         typeof message.sprint !== 'boolean' ||
         typeof message.fire !== 'boolean' ||
-        typeof message.aim !== 'boolean') {
+        typeof message.aim !== 'boolean' ||
+        (message.crouch !== undefined && typeof message.crouch !== 'boolean')) {
       return result(false, null, 'input buttons must be booleans');
     }
     if (ALLOWED_WEAPONS.indexOf(message.weapon) === -1) {
@@ -284,6 +285,7 @@
       strafe: clamp(message.strafe, -1, 1),
       jump: message.jump,
       sprint: message.sprint,
+      crouch: message.crouch === true,
       fire: message.fire,
       aim: message.aim,
       fireSeq: message.fireSeq,
