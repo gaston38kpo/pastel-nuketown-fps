@@ -127,6 +127,15 @@
       <div><small>Personaliza tu experiencia</small><h2>Ajustes del juego</h2></div>
       <button class="mini-btn" id="settingsClose">Listo</button>
     </div>
+    <label class="setting-row" for="settingGraphicsQuality">
+      <span><b>Calidad gráfica</b><small id="settingGraphicsQualityHint">Se adapta a tu equipo automáticamente</small></span>
+      <select id="settingGraphicsQuality">
+        <option value="auto" selected>Automática</option>
+        <option value="high">Alta</option>
+        <option value="medium">Media</option>
+        <option value="low">Baja</option>
+      </select>
+    </label>
     <label class="setting-row" for="settingSensitivity">
       <span><b>Sensibilidad del ratón</b><small>Cuanto más alto, más rápido giras la cámara</small></span>
       <output id="settingSensitivityValue">40%</output>

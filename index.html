@@ -225,6 +225,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #settingsPanel,#createRoomPanel,#joinRoomPanel{position:fixed;z-index:60;left:50%;top:50%;transform:translate(-50%,-50%);
   width:min(500px,calc(100vw - 28px));padding:22px;pointer-events:auto;
   border:3px solid var(--ink);box-shadow:0 10px 0 var(--ink),0 24px 60px rgba(74,63,92,.38)}
+#settingsPanel{max-height:calc(100vh - 28px);overflow-y:auto}
 .settings-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}
 .settings-head small{display:block;font-family:var(--disp);font-size:10px;font-weight:800;letter-spacing:.14em;
   color:var(--ink-soft);margin-bottom:2px}
@@ -237,6 +238,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .setting-row output{min-width:48px;text-align:right;font-family:var(--disp);font-size:15px;font-weight:800;color:#d4638f}
 .setting-row input[type="range"]{grid-column:1/-1;width:100%;height:6px;accent-color:#d4638f;cursor:pointer}
 .setting-row input[type="range"]:disabled{cursor:not-allowed;opacity:.38}
+.setting-row select{grid-column:1/-1;width:100%;padding:8px 10px;border:2.5px solid var(--ink);border-radius:11px;
+  background:#fff8f0;font-family:var(--disp);font-size:14px;font-weight:800;color:var(--ink);cursor:pointer}
 .setting-toggle{display:flex;justify-content:space-between}
 .setting-toggle input{width:42px;height:22px;accent-color:#d4638f;cursor:pointer}
 #createRoomPanel,#joinRoomPanel{width:min(560px,calc(100vw - 28px))}
@@ -486,6 +489,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       <div><small>Personaliza tu experiencia</small><h2>Ajustes del juego</h2></div>
       <button class="mini-btn" id="settingsClose">Listo</button>
     </div>
+    <label class="setting-row" for="settingGraphicsQuality">
+      <span><b>Calidad gráfica</b><small id="settingGraphicsQualityHint">Se adapta a tu equipo automáticamente</small></span>
+      <select id="settingGraphicsQuality">
+        <option value="auto" selected>Automática</option>
+        <option value="high">Alta</option>
+        <option value="medium">Media</option>
+        <option value="low">Baja</option>
+      </select>
+    </label>
     <label class="setting-row" for="settingSensitivity">
       <span><b>Sensibilidad del ratón</b><small>Cuanto más alto, más rápido giras la cámara</small></span>
       <output id="settingSensitivityValue">40%</output>
@@ -2576,6 +2588,10 @@ function detectSoftwareGPU() {
 
 function initRenderer() {
   SOFTWARE_GPU = detectSoftwareGPU();
+  const gfx = resolveGraphicsProfile(GAME_SETTINGS.graphicsQuality, SOFTWARE_GPU);
+  GRAPHICS.choice = gfx.choice;
+  GRAPHICS.active = gfx.active;
+  GRAPHICS.profile = gfx;
 
   renderer = new THREE.WebGLRenderer({
     canvas: canvas,
@@ -2586,18 +2602,11 @@ function initRenderer() {
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.setClearColor(C(0xcfe8f5), 1);
 
-  if (SOFTWARE_GPU) {
-    /* Fill rate is the whole budget here. Render at ~0.6x and let the
-       browser upscale — flat cel colours survive that far better than a
-       detailed render would — and drop shadow mapping entirely, which
-       costs a second full geometry pass plus PCF taps per lit pixel. */
-    renderer.setPixelRatio(0.5);
-    renderer.shadowMap.enabled = false;
-  } else {
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  }
+  /* Keep the shadow map enabled on hardware even when the preset starts at
+     Baja: toggling sunLight.castShadow then switches quality without a
+     context rebuild, and no shadow pass runs while no light casts one. */
+  renderer.shadowMap.enabled = !SOFTWARE_GPU;
+  if (renderer.shadowMap.enabled) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(C(0xd7dcf2), 95, 250);
@@ -2623,8 +2632,9 @@ function initLights() {
 
   sunLight = new THREE.DirectionalLight(C(0xfff4d9), 0.52);
   sunLight.position.set(-34, 46, 26);
-  sunLight.castShadow = !SOFTWARE_GPU;
-  const S = 2048;
+  const gfx = GRAPHICS.profile;
+  sunLight.castShadow = !SOFTWARE_GPU && gfx.shadows;
+  const S = gfx.shadowMapSize;
   sunLight.shadow.mapSize.set(S, S);
   const c = sunLight.shadow.camera;
   c.left = -46; c.right = 46; c.top = 42; c.bottom = -42; c.near = 1; c.far = 130;
@@ -2639,6 +2649,23 @@ function initLights() {
   const fill = new THREE.DirectionalLight(C(0xcfd9ff), 0.15);
   fill.position.set(30, 18, -26);
   scene.add(fill);
+}
+
+/* Runtime switch for the quality presets. Disposing the map frees its render
+   target and forces the next shadow pass to allocate the requested size. */
+function applyGraphicsShadows(profile) {
+  if (!sunLight) return;
+  const want = !SOFTWARE_GPU && !!profile.shadows;
+  const size = profile.shadowMapSize;
+  const sh = sunLight.shadow;
+  const resized = sh.mapSize.x !== size || sh.mapSize.y !== size;
+  if (resized) sh.mapSize.set(size, size);
+  if (sh.map && (resized || !want)) {
+    sh.map.dispose();
+    sh.map = null;
+  }
+  sunLight.castShadow = want;
+  if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = want;
 }
 
 /* =====================================================================
@@ -2702,6 +2729,7 @@ function buildSky() {
     color: C(0xfffdfa)
   });
   const clouds = new THREE.Group(); clouds.renderOrder = -90;
+  const clusters = [];
   for (let i = 0; i < 16; i++) {
     const a = rand(0, TAU), r = rand(110, 210), y = rand(38, 84);
     const cluster = new THREE.Group();
@@ -2715,9 +2743,10 @@ function buildSky() {
       cluster.add(sp);
     }
     clouds.add(cluster);
+    clusters.push(cluster);
   }
   scene.add(clouds);
-  return { sky, clouds };
+  return { sky, clouds, clusters };
 }
 </script>
 <script>/* ===== src/20-world.js ===== */
@@ -3248,9 +3277,16 @@ function buildWorld() {
 
   buildMannequins();
   WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
   buildDustMotes();
   buildMagic();
   return grp;
+}
+
+function applyCloudQuality(count) {
+  if (!WORLD.sky || !WORLD.sky.clusters) return;
+  const clusters = WORLD.sky.clusters;
+  for (let i = 0; i < clusters.length; i++) clusters[i].visible = i < count;
 }
 
 /* =====================================================================
@@ -3301,6 +3337,28 @@ function mannequinGeo() {
    would turn a normal-blended sprite into a dark square (see psUpdate).
    ===================================================================== */
 const MAGIC = { groups: [], sites: [] };
+let MOTES = null, MOTE_TEX = null;
+
+function ensureMoteTexture() {
+  if (MOTE_TEX) return MOTE_TEX;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+  const cx = cv.getContext('2d');
+  const rg = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(255,255,255,.7)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  cx.fillStyle = rg; cx.fillRect(0, 0, 32, 32);
+  MOTE_TEX = new THREE.CanvasTexture(cv);
+  return MOTE_TEX;
+}
+
+function disposeMagic() {
+  for (const grp of MAGIC.groups) {
+    scene.remove(grp.pts);
+    grp.pts.geometry.dispose();
+    grp.pts.material.dispose();
+  }
+  MAGIC.groups.length = 0;
+}
 
 function magicPoints(n, tex, size, opacity) {
   const g = new THREE.BufferGeometry();
@@ -3318,9 +3376,9 @@ function magicPoints(n, tex, size, opacity) {
 }
 
 function buildMagic() {
-  const soft = SOFTWARE_GPU;
+  disposeMagic();
   const F = MAP.consts;
-  const tex = MOTE_TEX || null;
+  const tex = ensureMoteTexture();
 
   /* emitter sites, mirrored through the origin like the rest of the map */
   const sites = [];
@@ -3335,8 +3393,7 @@ function buildMagic() {
   for (const st of sites) st.lin = C(st.c);   // convert once, not per particle per frame
   MAGIC.sites = sites;
 
-  const per = { firefly: soft ? 10 : 22, puff: soft ? 8 : 16,
-                bubble: soft ? 7 : 14,  petal: soft ? 8 : 18 };
+  const per = GRAPHICS.profile.magic;
   const specs = [
     { key: 'warm',   kinds: ['firefly', 'petal'], size: 0.055, opacity: 1.0 },
     { key: 'bubble', kinds: ['bubble'],           size: 0.13, opacity: 0.85 },
@@ -3425,9 +3482,16 @@ function buildMannequins() {
 /* =====================================================================
    FLOATING DUST MOTES — the cheap trick that makes a scene feel magical
    ===================================================================== */
-let MOTES = null, MOTE_TEX = null;
 function buildDustMotes() {
-  const N = SOFTWARE_GPU ? 80 : 360;
+  if (MOTES) {
+    scene.remove(MOTES);
+    MOTES.geometry.dispose();
+    MOTES.material.dispose();
+    MOTES = null;
+  }
+  const N = Math.max(0, Math.round((GRAPHICS.profile && GRAPHICS.profile.motes) || 0));
+  const tex = ensureMoteTexture();
+  if (!N) return;
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), ph = new Float32Array(N);
   const tints = [0xfff3c4, 0xffd9e6, 0xd8ecff, 0xe0d0ff, 0xffffff];
   for (let i = 0; i < N; i++) {
@@ -3439,15 +3503,6 @@ function buildDustMotes() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-
-  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
-  const cx = cv.getContext('2d');
-  const rg = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(255,255,255,.7)');
-  rg.addColorStop(1, 'rgba(255,255,255,0)');
-  cx.fillStyle = rg; cx.fillRect(0, 0, 32, 32);
-  MOTE_TEX = new THREE.CanvasTexture(cv);
-  const tex = MOTE_TEX;
 
   const mat = new THREE.PointsMaterial({
     size: 0.2, map: tex, vertexColors: true, transparent: true, opacity: 0.8,
@@ -4397,6 +4452,7 @@ function animateCharacter(ch, a, dt, t) {
 const FX = {
   conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0
 };
+let FX_CONF_TEX = null, FX_SPARK_TEX = null;
 
 /* Confetti shape. Squares read as "default particle demo"; a four-point
    candy star belongs to the same world as BUBBLEGUN and LOLLIPOP. */
@@ -4496,9 +4552,25 @@ function psUpdate(P, dt) {
   P.pts.geometry.setDrawRange(0, P.n);
 }
 
+function disposeParticleSys(P) {
+  if (!P) return;
+  scene.remove(P.pts);
+  P.pts.geometry.dispose();
+  P.pts.material.dispose();
+}
+
+function rebuildFxParticles() {
+  disposeParticleSys(FX.conf);
+  disposeParticleSys(FX.spark);
+  if (!FX_CONF_TEX) FX_CONF_TEX = squareTex();
+  if (!FX_SPARK_TEX) FX_SPARK_TEX = softTex();
+  const gfx = GRAPHICS.profile;
+  FX.conf  = ParticleSys(gfx.confetti, FX_CONF_TEX, false, 0.16);
+  FX.spark = ParticleSys(gfx.spark,    FX_SPARK_TEX, true,  0.30);
+}
+
 function initFX() {
-  FX.conf  = ParticleSys(SOFTWARE_GPU ? 340 : 900, squareTex(), false, 0.16);
-  FX.spark = ParticleSys(SOFTWARE_GPU ? 200 : 520, softTex(),  true,  0.30);
+  rebuildFxParticles();
 
   // tracer pool: thin additive boxes stretched along the shot
   const tg = new THREE.BoxGeometry(0.035, 0.035, 1);
@@ -4525,6 +4597,11 @@ function initFX() {
 }
 
 const CONFETTI = [0xffb7c5, 0xa8dcf0, 0xb8f2d8, 0xd4c5f9, 0xffefa8, 0xffd3b6, 0xffffff];
+
+function fxEmitCount(base, floor) {
+  const mul = GRAPHICS.profile ? GRAPHICS.profile.emit : 1;
+  return Math.max(floor, Math.round(base * mul));
+}
 
 function fxTracer(x0, y0, z0, x1, y1, z1, color) {
   const t = FX.tracers[FX.tracerI++ % FX.tracers.length];
@@ -4553,26 +4630,29 @@ function fxRing(x, y, z, nx, ny, nz, color, scale) {
   }
 }
 function fxImpact(x, y, z, nx, ny, nz, kind) {
-  const n = kind === 'actor' ? 14 : 8;
+  const n = fxEmitCount(kind === 'actor' ? 14 : 8, 4);
   for (let i = 0; i < n; i++) {
     const sx = nx + rand(-0.9, 0.9), sy = ny + rand(-0.2, 1.3), sz = nz + rand(-0.9, 0.9);
     const s = rand(1.6, 5.2);
     psEmit(FX.conf, x, y, z, sx * s, sy * s, sz * s, rand(0.5, 1.2),
            C(kind === 'actor' ? pick(CONFETTI) : 0xf0e6f2));
   }
-  for (let i = 0; i < 5; i++)
+  const sparkN = fxEmitCount(5, 2);
+  for (let i = 0; i < sparkN; i++)
     psEmit(FX.spark, x, y, z, nx * rand(1, 4) + rand(-1.5, 1.5), ny * rand(1, 3) + rand(0, 2), nz * rand(1, 4) + rand(-1.5, 1.5),
            rand(0.16, 0.36), C(0xfff2cc));
   fxRing(x, y, z, nx, ny, nz, C(kind === 'actor' ? 0xffd0e0 : 0xffffff), kind === 'actor' ? 1.1 : 0.7);
 }
 function fxKillBurst(x, y, z, color) {
-  for (let i = 0; i < 46; i++) {
+  const confettiN = fxEmitCount(46, 16);
+  for (let i = 0; i < confettiN; i++) {
     const a = rand(0, TAU), p = rand(-0.6, 1.25), s = rand(2.5, 8);
     psEmit(FX.conf, x, y + rand(0.4, 1.5), z,
            Math.cos(a) * Math.cos(p) * s, Math.sin(p) * s + 3.5, Math.sin(a) * Math.cos(p) * s,
            rand(1.0, 2.0), C(pick(CONFETTI)));
   }
-  for (let i = 0; i < 20; i++) {
+  const sparkN = fxEmitCount(20, 8);
+  for (let i = 0; i < sparkN; i++) {
     const a = rand(0, TAU), s = rand(1.5, 5);
     psEmit(FX.spark, x, y + rand(0.6, 1.4), z, Math.cos(a) * s, rand(1, 5), Math.sin(a) * s,
            rand(0.35, 0.8), C(0xffffff));
@@ -4580,7 +4660,8 @@ function fxKillBurst(x, y, z, color) {
   fxRing(x, y + 0.9, z, 0, 1, 0, color || C(0xffe0ec), 2.2);
 }
 function fxSpawnPuff(x, y, z, color) {
-  for (let i = 0; i < 22; i++) {
+  const n = fxEmitCount(22, 8);
+  for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), s = rand(1.2, 3.4);
     psEmit(FX.spark, x + Math.cos(a) * 0.4, y + rand(0.1, 1.7), z + Math.sin(a) * 0.4,
            Math.cos(a) * s, rand(0.5, 2.5), Math.sin(a) * s, rand(0.3, 0.7), color || C(0xffffff));
@@ -7179,19 +7260,62 @@ function setPaused(p) {
 const GAME_SETTINGS_KEY = 'pastel-nuketown-settings-v1';
 const GAME_SETTINGS = {
   sensitivity: 40,
+  graphicsQuality: 'auto',
   musicEnabled: true,
   musicVolume: 28
 };
+
+const GRAPHICS_PROFILES = {
+  high: {
+    label: 'Alta', shadows: true, shadowMapSize: 2048,
+    resMax: 1.75, resDprCap: true, resMin: 0.6, resStart: null,
+    confetti: 900, spark: 520, emit: 1, motes: 360,
+    magic: { firefly: 22, puff: 16, bubble: 14, petal: 18 }, clouds: 16
+  },
+  medium: {
+    label: 'Media', shadows: true, shadowMapSize: 1024,
+    resMax: 1.0, resDprCap: true, resMin: 0.5, resStart: null,
+    confetti: 560, spark: 320, emit: 0.75, motes: 180,
+    magic: { firefly: 14, puff: 10, bubble: 9, petal: 11 }, clouds: 11
+  },
+  low: {
+    label: 'Baja', shadows: false, shadowMapSize: 1024,
+    resMax: 0.65, resDprCap: false, resMin: 0.35, resStart: 0.5,
+    confetti: 340, spark: 200, emit: 0.5, motes: 80,
+    magic: { firefly: 10, puff: 8, bubble: 7, petal: 8 }, clouds: 8
+  }
+};
+const GRAPHICS = { choice: 'auto', active: 'high', profile: null };
 
 function settingsClamp(value, min, max, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? clamp(n, min, max) : fallback;
 }
 
+function settingsGraphicsQuality(value) {
+  return value === 'high' || value === 'medium' || value === 'low' ? value : 'auto';
+}
+
+function resolveGraphicsProfile(choice, software) {
+  const clean = settingsGraphicsQuality(choice);
+  const active = clean === 'auto' ? (software ? 'low' : 'high') : clean;
+  return Object.assign({ choice: clean, active: active }, GRAPHICS_PROFILES[active]);
+}
+
+function graphicsResolution(profile) {
+  const dpr = devicePixelRatio || 1;
+  let max = profile.resDprCap ? Math.min(dpr, profile.resMax) : profile.resMax;
+  if (SOFTWARE_GPU) max = Math.min(max, 0.72);
+  const min = Math.min(profile.resMin, max);
+  const start = clamp(profile.resStart === null ? max : profile.resStart, min, max);
+  return { max: max, min: min, start: start };
+}
+
 function loadGameSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(GAME_SETTINGS_KEY) || '{}');
     GAME_SETTINGS.sensitivity = settingsClamp(saved.sensitivity, 10, 100, 40);
+    GAME_SETTINGS.graphicsQuality = settingsGraphicsQuality(saved.graphicsQuality);
     GAME_SETTINGS.musicEnabled = saved.musicEnabled !== false;
     GAME_SETTINGS.musicVolume = settingsClamp(saved.musicVolume, 0, 100, 28);
   } catch (e) {}
@@ -7269,19 +7393,48 @@ const MUSIC = {
   }
 };
 
+function graphicsQualityHint(choice) {
+  if (choice === 'auto') return 'Se adapta a tu equipo: ahora usa ' + (SOFTWARE_GPU ? 'Baja' : 'Alta') + '.';
+  if (choice === 'high') return 'Todas las partículas, sombras nítidas y máxima resolución.';
+  if (choice === 'medium') return 'Menos partículas, sombras más ligeras y resolución limitada a 1×.';
+  return 'Menos partículas, sin sombras dinámicas y resolución reducida.';
+}
+
+function refreshGraphicsSettingsUI() {
+  const select = document.getElementById('settingGraphicsQuality');
+  const hint = document.getElementById('settingGraphicsQualityHint');
+  if (select) select.value = GAME_SETTINGS.graphicsQuality;
+  if (hint) hint.textContent = graphicsQualityHint(GAME_SETTINGS.graphicsQuality);
+}
+
+function applyGraphicsQuality() {
+  const profile = resolveGraphicsProfile(GAME_SETTINGS.graphicsQuality, SOFTWARE_GPU);
+  GRAPHICS.choice = profile.choice;
+  GRAPHICS.active = profile.active;
+  GRAPHICS.profile = profile;
+  applyGraphicsShadows(profile);
+  applyAdaptiveResProfile(profile);
+  applyCloudQuality(profile.clouds);
+  rebuildFxParticles();
+  buildDustMotes();
+  buildMagic();
+  refreshGraphicsSettingsUI();
+}
+
 function initSettings() {
-  loadGameSettings();
   applyMouseSensitivity();
 
   const panel = document.getElementById('settingsPanel');
   const open = document.getElementById('settingsOpen');
   const close = document.getElementById('settingsClose');
+  const graphicsQuality = document.getElementById('settingGraphicsQuality');
   const sensitivity = document.getElementById('settingSensitivity');
   const sensitivityValue = document.getElementById('settingSensitivityValue');
   const musicEnabled = document.getElementById('settingMusicEnabled');
   const musicVolume = document.getElementById('settingMusicVolume');
   const musicVolumeValue = document.getElementById('settingMusicVolumeValue');
 
+  refreshGraphicsSettingsUI();
   sensitivity.value = String(GAME_SETTINGS.sensitivity);
   sensitivityValue.textContent = GAME_SETTINGS.sensitivity + '%';
   musicEnabled.checked = GAME_SETTINGS.musicEnabled;
@@ -7298,6 +7451,11 @@ function initSettings() {
     panel.hidden = true;
   });
 
+  graphicsQuality.addEventListener('change', () => {
+    GAME_SETTINGS.graphicsQuality = settingsGraphicsQuality(graphicsQuality.value);
+    saveGameSettings();
+    applyGraphicsQuality();
+  });
   sensitivity.addEventListener('input', () => {
     GAME_SETTINGS.sensitivity = settingsClamp(sensitivity.value, 10, 100, 40);
     sensitivityValue.textContent = GAME_SETTINGS.sensitivity + '%';
@@ -7440,12 +7598,18 @@ function pinRes(on) {
   renderer.setPixelRatio(on ? 1 : RES.scale);
   renderer.setSize(innerWidth, innerHeight);
 }
-function initAdaptiveRes() {
-  RES.max = SOFTWARE_GPU ? 0.72 : Math.min(devicePixelRatio || 1, 1.75);
-  RES.min = SOFTWARE_GPU ? 0.38 : 0.6;
-  RES.scale = SOFTWARE_GPU ? 0.5 : RES.max;
-  renderer.setPixelRatio(RES.scale);
+function applyAdaptiveResProfile(profile) {
+  const res = graphicsResolution(profile);
+  RES.max = res.max;
+  RES.min = res.min;
+  RES.scale = res.start;
+  RES.hist.length = 0;
+  RES.cool = 0.75;
+  renderer.setPixelRatio(RES.pinned ? 1 : RES.scale);
   renderer.setSize(innerWidth, innerHeight);
+}
+function initAdaptiveRes() {
+  applyAdaptiveResProfile(GRAPHICS.profile);
 }
 function updateAdaptiveRes(dt) {
   RES.hist.push(dt);
@@ -7509,6 +7673,7 @@ function frame(now) {
    BOOT
    ===================================================================== */
 function boot() {
+  loadGameSettings();
   const bar = document.getElementById('lbar');
   const set = p => { if (bar) bar.style.width = p + '%'; };
   set(8);
@@ -7637,6 +7802,23 @@ window.NUKETOWN_DEBUG = {
   get camera() { return camera; },
   get renderer() { return renderer; },
   get game() { return G; },
+  get quality() {
+    const clusters = WORLD.sky && WORLD.sky.clusters ? WORLD.sky.clusters : [];
+    return {
+      choice: GRAPHICS.choice, active: GRAPHICS.active, software: SOFTWARE_GPU,
+      antialias: renderer.getContext().getContextAttributes().antialias,
+      shadows: !!(sunLight && sunLight.castShadow),
+      shadowMapSize: sunLight ? sunLight.shadow.mapSize.x : 0,
+      pixelRatio: renderer.getPixelRatio(),
+      particles: {
+        confetti: FX.conf ? FX.conf.max : 0, sparks: FX.spark ? FX.spark.max : 0,
+        emit: GRAPHICS.profile.emit,
+        motes: MOTES ? MOTES.geometry.attributes.position.count : 0,
+        magic: MAGIC.groups.map(g => g.items.length),
+        clouds: clusters.filter(c => c.visible).length
+      }
+    };
+  },
   poses: Object.keys(POSES).concat(['title', 'combat', 'death', 'victory']),
 
   /* run N fixed sim ticks with no rendering — deterministic and instant */
@@ -7737,7 +7919,9 @@ window.NUKETOWN_DEBUG = {
 
   unfreeze() { G.frozen = false; G.frozenNoVM = false; pinRes(false); },
   pinRes: pinRes,
-  res() { return { scale: +RES.scale.toFixed(3), pinned: RES.pinned, min: RES.min, max: RES.max }; },
+  res() {
+    return { scale: +RES.scale.toFixed(3), pinned: RES.pinned, min: RES.min, max: RES.max, quality: GRAPHICS.active };
+  },
 
   /* Wall-clock FPS is meaningless headless (rAF is throttled), so time the
      stages directly instead. */

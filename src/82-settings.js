@@ -4,19 +4,62 @@
 const GAME_SETTINGS_KEY = 'pastel-nuketown-settings-v1';
 const GAME_SETTINGS = {
   sensitivity: 40,
+  graphicsQuality: 'auto',
   musicEnabled: true,
   musicVolume: 28
 };
+
+const GRAPHICS_PROFILES = {
+  high: {
+    label: 'Alta', shadows: true, shadowMapSize: 2048,
+    resMax: 1.75, resDprCap: true, resMin: 0.6, resStart: null,
+    confetti: 900, spark: 520, emit: 1, motes: 360,
+    magic: { firefly: 22, puff: 16, bubble: 14, petal: 18 }, clouds: 16
+  },
+  medium: {
+    label: 'Media', shadows: true, shadowMapSize: 1024,
+    resMax: 1.0, resDprCap: true, resMin: 0.5, resStart: null,
+    confetti: 560, spark: 320, emit: 0.75, motes: 180,
+    magic: { firefly: 14, puff: 10, bubble: 9, petal: 11 }, clouds: 11
+  },
+  low: {
+    label: 'Baja', shadows: false, shadowMapSize: 1024,
+    resMax: 0.65, resDprCap: false, resMin: 0.35, resStart: 0.5,
+    confetti: 340, spark: 200, emit: 0.5, motes: 80,
+    magic: { firefly: 10, puff: 8, bubble: 7, petal: 8 }, clouds: 8
+  }
+};
+const GRAPHICS = { choice: 'auto', active: 'high', profile: null };
 
 function settingsClamp(value, min, max, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? clamp(n, min, max) : fallback;
 }
 
+function settingsGraphicsQuality(value) {
+  return value === 'high' || value === 'medium' || value === 'low' ? value : 'auto';
+}
+
+function resolveGraphicsProfile(choice, software) {
+  const clean = settingsGraphicsQuality(choice);
+  const active = clean === 'auto' ? (software ? 'low' : 'high') : clean;
+  return Object.assign({ choice: clean, active: active }, GRAPHICS_PROFILES[active]);
+}
+
+function graphicsResolution(profile) {
+  const dpr = devicePixelRatio || 1;
+  let max = profile.resDprCap ? Math.min(dpr, profile.resMax) : profile.resMax;
+  if (SOFTWARE_GPU) max = Math.min(max, 0.72);
+  const min = Math.min(profile.resMin, max);
+  const start = clamp(profile.resStart === null ? max : profile.resStart, min, max);
+  return { max: max, min: min, start: start };
+}
+
 function loadGameSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(GAME_SETTINGS_KEY) || '{}');
     GAME_SETTINGS.sensitivity = settingsClamp(saved.sensitivity, 10, 100, 40);
+    GAME_SETTINGS.graphicsQuality = settingsGraphicsQuality(saved.graphicsQuality);
     GAME_SETTINGS.musicEnabled = saved.musicEnabled !== false;
     GAME_SETTINGS.musicVolume = settingsClamp(saved.musicVolume, 0, 100, 28);
   } catch (e) {}
@@ -94,19 +137,48 @@ const MUSIC = {
   }
 };
 
+function graphicsQualityHint(choice) {
+  if (choice === 'auto') return 'Se adapta a tu equipo: ahora usa ' + (SOFTWARE_GPU ? 'Baja' : 'Alta') + '.';
+  if (choice === 'high') return 'Todas las partículas, sombras nítidas y máxima resolución.';
+  if (choice === 'medium') return 'Menos partículas, sombras más ligeras y resolución limitada a 1×.';
+  return 'Menos partículas, sin sombras dinámicas y resolución reducida.';
+}
+
+function refreshGraphicsSettingsUI() {
+  const select = document.getElementById('settingGraphicsQuality');
+  const hint = document.getElementById('settingGraphicsQualityHint');
+  if (select) select.value = GAME_SETTINGS.graphicsQuality;
+  if (hint) hint.textContent = graphicsQualityHint(GAME_SETTINGS.graphicsQuality);
+}
+
+function applyGraphicsQuality() {
+  const profile = resolveGraphicsProfile(GAME_SETTINGS.graphicsQuality, SOFTWARE_GPU);
+  GRAPHICS.choice = profile.choice;
+  GRAPHICS.active = profile.active;
+  GRAPHICS.profile = profile;
+  applyGraphicsShadows(profile);
+  applyAdaptiveResProfile(profile);
+  applyCloudQuality(profile.clouds);
+  rebuildFxParticles();
+  buildDustMotes();
+  buildMagic();
+  refreshGraphicsSettingsUI();
+}
+
 function initSettings() {
-  loadGameSettings();
   applyMouseSensitivity();
 
   const panel = document.getElementById('settingsPanel');
   const open = document.getElementById('settingsOpen');
   const close = document.getElementById('settingsClose');
+  const graphicsQuality = document.getElementById('settingGraphicsQuality');
   const sensitivity = document.getElementById('settingSensitivity');
   const sensitivityValue = document.getElementById('settingSensitivityValue');
   const musicEnabled = document.getElementById('settingMusicEnabled');
   const musicVolume = document.getElementById('settingMusicVolume');
   const musicVolumeValue = document.getElementById('settingMusicVolumeValue');
 
+  refreshGraphicsSettingsUI();
   sensitivity.value = String(GAME_SETTINGS.sensitivity);
   sensitivityValue.textContent = GAME_SETTINGS.sensitivity + '%';
   musicEnabled.checked = GAME_SETTINGS.musicEnabled;
@@ -123,6 +195,11 @@ function initSettings() {
     panel.hidden = true;
   });
 
+  graphicsQuality.addEventListener('change', () => {
+    GAME_SETTINGS.graphicsQuality = settingsGraphicsQuality(graphicsQuality.value);
+    saveGameSettings();
+    applyGraphicsQuality();
+  });
   sensitivity.addEventListener('input', () => {
     GAME_SETTINGS.sensitivity = settingsClamp(sensitivity.value, 10, 100, 40);
     sensitivityValue.textContent = GAME_SETTINGS.sensitivity + '%';

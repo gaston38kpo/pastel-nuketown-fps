@@ -323,6 +323,10 @@ function detectSoftwareGPU() {
 
 function initRenderer() {
   SOFTWARE_GPU = detectSoftwareGPU();
+  const gfx = resolveGraphicsProfile(GAME_SETTINGS.graphicsQuality, SOFTWARE_GPU);
+  GRAPHICS.choice = gfx.choice;
+  GRAPHICS.active = gfx.active;
+  GRAPHICS.profile = gfx;
 
   renderer = new THREE.WebGLRenderer({
     canvas: canvas,
@@ -333,18 +337,11 @@ function initRenderer() {
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.setClearColor(C(0xcfe8f5), 1);
 
-  if (SOFTWARE_GPU) {
-    /* Fill rate is the whole budget here. Render at ~0.6x and let the
-       browser upscale — flat cel colours survive that far better than a
-       detailed render would — and drop shadow mapping entirely, which
-       costs a second full geometry pass plus PCF taps per lit pixel. */
-    renderer.setPixelRatio(0.5);
-    renderer.shadowMap.enabled = false;
-  } else {
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  }
+  /* Keep the shadow map enabled on hardware even when the preset starts at
+     Baja: toggling sunLight.castShadow then switches quality without a
+     context rebuild, and no shadow pass runs while no light casts one. */
+  renderer.shadowMap.enabled = !SOFTWARE_GPU;
+  if (renderer.shadowMap.enabled) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(C(0xd7dcf2), 95, 250);
@@ -370,8 +367,9 @@ function initLights() {
 
   sunLight = new THREE.DirectionalLight(C(0xfff4d9), 0.52);
   sunLight.position.set(-34, 46, 26);
-  sunLight.castShadow = !SOFTWARE_GPU;
-  const S = 2048;
+  const gfx = GRAPHICS.profile;
+  sunLight.castShadow = !SOFTWARE_GPU && gfx.shadows;
+  const S = gfx.shadowMapSize;
   sunLight.shadow.mapSize.set(S, S);
   const c = sunLight.shadow.camera;
   c.left = -46; c.right = 46; c.top = 42; c.bottom = -42; c.near = 1; c.far = 130;
@@ -386,6 +384,23 @@ function initLights() {
   const fill = new THREE.DirectionalLight(C(0xcfd9ff), 0.15);
   fill.position.set(30, 18, -26);
   scene.add(fill);
+}
+
+/* Runtime switch for the quality presets. Disposing the map frees its render
+   target and forces the next shadow pass to allocate the requested size. */
+function applyGraphicsShadows(profile) {
+  if (!sunLight) return;
+  const want = !SOFTWARE_GPU && !!profile.shadows;
+  const size = profile.shadowMapSize;
+  const sh = sunLight.shadow;
+  const resized = sh.mapSize.x !== size || sh.mapSize.y !== size;
+  if (resized) sh.mapSize.set(size, size);
+  if (sh.map && (resized || !want)) {
+    sh.map.dispose();
+    sh.map = null;
+  }
+  sunLight.castShadow = want;
+  if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = want;
 }
 
 /* =====================================================================
@@ -449,6 +464,7 @@ function buildSky() {
     color: C(0xfffdfa)
   });
   const clouds = new THREE.Group(); clouds.renderOrder = -90;
+  const clusters = [];
   for (let i = 0; i < 16; i++) {
     const a = rand(0, TAU), r = rand(110, 210), y = rand(38, 84);
     const cluster = new THREE.Group();
@@ -462,7 +478,8 @@ function buildSky() {
       cluster.add(sp);
     }
     clouds.add(cluster);
+    clusters.push(cluster);
   }
   scene.add(clouds);
-  return { sky, clouds };
+  return { sky, clouds, clusters };
 }

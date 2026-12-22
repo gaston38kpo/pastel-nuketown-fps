@@ -112,12 +112,18 @@ function pinRes(on) {
   renderer.setPixelRatio(on ? 1 : RES.scale);
   renderer.setSize(innerWidth, innerHeight);
 }
-function initAdaptiveRes() {
-  RES.max = SOFTWARE_GPU ? 0.72 : Math.min(devicePixelRatio || 1, 1.75);
-  RES.min = SOFTWARE_GPU ? 0.38 : 0.6;
-  RES.scale = SOFTWARE_GPU ? 0.5 : RES.max;
-  renderer.setPixelRatio(RES.scale);
+function applyAdaptiveResProfile(profile) {
+  const res = graphicsResolution(profile);
+  RES.max = res.max;
+  RES.min = res.min;
+  RES.scale = res.start;
+  RES.hist.length = 0;
+  RES.cool = 0.75;
+  renderer.setPixelRatio(RES.pinned ? 1 : RES.scale);
   renderer.setSize(innerWidth, innerHeight);
+}
+function initAdaptiveRes() {
+  applyAdaptiveResProfile(GRAPHICS.profile);
 }
 function updateAdaptiveRes(dt) {
   RES.hist.push(dt);
@@ -181,6 +187,7 @@ function frame(now) {
    BOOT
    ===================================================================== */
 function boot() {
+  loadGameSettings();
   const bar = document.getElementById('lbar');
   const set = p => { if (bar) bar.style.width = p + '%'; };
   set(8);
@@ -309,6 +316,23 @@ window.NUKETOWN_DEBUG = {
   get camera() { return camera; },
   get renderer() { return renderer; },
   get game() { return G; },
+  get quality() {
+    const clusters = WORLD.sky && WORLD.sky.clusters ? WORLD.sky.clusters : [];
+    return {
+      choice: GRAPHICS.choice, active: GRAPHICS.active, software: SOFTWARE_GPU,
+      antialias: renderer.getContext().getContextAttributes().antialias,
+      shadows: !!(sunLight && sunLight.castShadow),
+      shadowMapSize: sunLight ? sunLight.shadow.mapSize.x : 0,
+      pixelRatio: renderer.getPixelRatio(),
+      particles: {
+        confetti: FX.conf ? FX.conf.max : 0, sparks: FX.spark ? FX.spark.max : 0,
+        emit: GRAPHICS.profile.emit,
+        motes: MOTES ? MOTES.geometry.attributes.position.count : 0,
+        magic: MAGIC.groups.map(g => g.items.length),
+        clouds: clusters.filter(c => c.visible).length
+      }
+    };
+  },
   poses: Object.keys(POSES).concat(['title', 'combat', 'death', 'victory']),
 
   /* run N fixed sim ticks with no rendering — deterministic and instant */
@@ -409,7 +433,9 @@ window.NUKETOWN_DEBUG = {
 
   unfreeze() { G.frozen = false; G.frozenNoVM = false; pinRes(false); },
   pinRes: pinRes,
-  res() { return { scale: +RES.scale.toFixed(3), pinned: RES.pinned, min: RES.min, max: RES.max }; },
+  res() {
+    return { scale: +RES.scale.toFixed(3), pinned: RES.pinned, min: RES.min, max: RES.max, quality: GRAPHICS.active };
+  },
 
   /* Wall-clock FPS is meaningless headless (rAF is throttled), so time the
      stages directly instead. */

@@ -525,9 +525,16 @@ function buildWorld() {
 
   buildMannequins();
   WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
   buildDustMotes();
   buildMagic();
   return grp;
+}
+
+function applyCloudQuality(count) {
+  if (!WORLD.sky || !WORLD.sky.clusters) return;
+  const clusters = WORLD.sky.clusters;
+  for (let i = 0; i < clusters.length; i++) clusters[i].visible = i < count;
 }
 
 /* =====================================================================
@@ -578,6 +585,28 @@ function mannequinGeo() {
    would turn a normal-blended sprite into a dark square (see psUpdate).
    ===================================================================== */
 const MAGIC = { groups: [], sites: [] };
+let MOTES = null, MOTE_TEX = null;
+
+function ensureMoteTexture() {
+  if (MOTE_TEX) return MOTE_TEX;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+  const cx = cv.getContext('2d');
+  const rg = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(255,255,255,.7)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  cx.fillStyle = rg; cx.fillRect(0, 0, 32, 32);
+  MOTE_TEX = new THREE.CanvasTexture(cv);
+  return MOTE_TEX;
+}
+
+function disposeMagic() {
+  for (const grp of MAGIC.groups) {
+    scene.remove(grp.pts);
+    grp.pts.geometry.dispose();
+    grp.pts.material.dispose();
+  }
+  MAGIC.groups.length = 0;
+}
 
 function magicPoints(n, tex, size, opacity) {
   const g = new THREE.BufferGeometry();
@@ -595,9 +624,9 @@ function magicPoints(n, tex, size, opacity) {
 }
 
 function buildMagic() {
-  const soft = SOFTWARE_GPU;
+  disposeMagic();
   const F = MAP.consts;
-  const tex = MOTE_TEX || null;
+  const tex = ensureMoteTexture();
 
   /* emitter sites, mirrored through the origin like the rest of the map */
   const sites = [];
@@ -612,8 +641,7 @@ function buildMagic() {
   for (const st of sites) st.lin = C(st.c);   // convert once, not per particle per frame
   MAGIC.sites = sites;
 
-  const per = { firefly: soft ? 10 : 22, puff: soft ? 8 : 16,
-                bubble: soft ? 7 : 14,  petal: soft ? 8 : 18 };
+  const per = GRAPHICS.profile.magic;
   const specs = [
     { key: 'warm',   kinds: ['firefly', 'petal'], size: 0.055, opacity: 1.0 },
     { key: 'bubble', kinds: ['bubble'],           size: 0.13, opacity: 0.85 },
@@ -702,9 +730,16 @@ function buildMannequins() {
 /* =====================================================================
    FLOATING DUST MOTES — the cheap trick that makes a scene feel magical
    ===================================================================== */
-let MOTES = null, MOTE_TEX = null;
 function buildDustMotes() {
-  const N = SOFTWARE_GPU ? 80 : 360;
+  if (MOTES) {
+    scene.remove(MOTES);
+    MOTES.geometry.dispose();
+    MOTES.material.dispose();
+    MOTES = null;
+  }
+  const N = Math.max(0, Math.round((GRAPHICS.profile && GRAPHICS.profile.motes) || 0));
+  const tex = ensureMoteTexture();
+  if (!N) return;
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), ph = new Float32Array(N);
   const tints = [0xfff3c4, 0xffd9e6, 0xd8ecff, 0xe0d0ff, 0xffffff];
   for (let i = 0; i < N; i++) {
@@ -716,15 +751,6 @@ function buildDustMotes() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-
-  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
-  const cx = cv.getContext('2d');
-  const rg = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(255,255,255,.7)');
-  rg.addColorStop(1, 'rgba(255,255,255,0)');
-  cx.fillStyle = rg; cx.fillRect(0, 0, 32, 32);
-  MOTE_TEX = new THREE.CanvasTexture(cv);
-  const tex = MOTE_TEX;
 
   const mat = new THREE.PointsMaterial({
     size: 0.2, map: tex, vertexColors: true, transparent: true, opacity: 0.8,

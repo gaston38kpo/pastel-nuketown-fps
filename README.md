@@ -7,6 +7,7 @@ Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs enti
 ## Features
 
 - **Browser-based FPS** — runs in any modern browser (Chrome, Firefox, Edge, Safari) with no install
+- **Graphics quality presets** — choose Automática, Alta, Media or Baja in the game settings; Baja cuts particle counts, disables dynamic shadows, hides most clouds, and lowers the render resolution for low-spec PCs
 - **Multiplayer rooms** — host-authoritative relay server supports up to 10 players per room with client-side interpolation and prediction
 - **Named private rooms** — create a custom room name, optionally protect it with a password, and share a six-character invite code
 - **Human-first matches** — multiplayer rooms default to zero bots; the host can choose 0–3 bots before each round
@@ -90,6 +91,7 @@ src/
   70-game.js        match flow, player control, combat, bot wiring
   75-network.js     multiplayer client (WebSocket, interpolation, prediction)
   80-ui.js          HUD, killfeed, scoreboard, screens
+  82-settings.js    settings panel, graphics quality presets, music player
   90-main.js        boot, camera, render loop
 ```
 

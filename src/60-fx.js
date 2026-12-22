@@ -5,6 +5,7 @@
 const FX = {
   conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0
 };
+let FX_CONF_TEX = null, FX_SPARK_TEX = null;
 
 /* Confetti shape. Squares read as "default particle demo"; a four-point
    candy star belongs to the same world as BUBBLEGUN and LOLLIPOP. */
@@ -104,9 +105,25 @@ function psUpdate(P, dt) {
   P.pts.geometry.setDrawRange(0, P.n);
 }
 
+function disposeParticleSys(P) {
+  if (!P) return;
+  scene.remove(P.pts);
+  P.pts.geometry.dispose();
+  P.pts.material.dispose();
+}
+
+function rebuildFxParticles() {
+  disposeParticleSys(FX.conf);
+  disposeParticleSys(FX.spark);
+  if (!FX_CONF_TEX) FX_CONF_TEX = squareTex();
+  if (!FX_SPARK_TEX) FX_SPARK_TEX = softTex();
+  const gfx = GRAPHICS.profile;
+  FX.conf  = ParticleSys(gfx.confetti, FX_CONF_TEX, false, 0.16);
+  FX.spark = ParticleSys(gfx.spark,    FX_SPARK_TEX, true,  0.30);
+}
+
 function initFX() {
-  FX.conf  = ParticleSys(SOFTWARE_GPU ? 340 : 900, squareTex(), false, 0.16);
-  FX.spark = ParticleSys(SOFTWARE_GPU ? 200 : 520, softTex(),  true,  0.30);
+  rebuildFxParticles();
 
   // tracer pool: thin additive boxes stretched along the shot
   const tg = new THREE.BoxGeometry(0.035, 0.035, 1);
@@ -133,6 +150,11 @@ function initFX() {
 }
 
 const CONFETTI = [0xffb7c5, 0xa8dcf0, 0xb8f2d8, 0xd4c5f9, 0xffefa8, 0xffd3b6, 0xffffff];
+
+function fxEmitCount(base, floor) {
+  const mul = GRAPHICS.profile ? GRAPHICS.profile.emit : 1;
+  return Math.max(floor, Math.round(base * mul));
+}
 
 function fxTracer(x0, y0, z0, x1, y1, z1, color) {
   const t = FX.tracers[FX.tracerI++ % FX.tracers.length];
@@ -161,26 +183,29 @@ function fxRing(x, y, z, nx, ny, nz, color, scale) {
   }
 }
 function fxImpact(x, y, z, nx, ny, nz, kind) {
-  const n = kind === 'actor' ? 14 : 8;
+  const n = fxEmitCount(kind === 'actor' ? 14 : 8, 4);
   for (let i = 0; i < n; i++) {
     const sx = nx + rand(-0.9, 0.9), sy = ny + rand(-0.2, 1.3), sz = nz + rand(-0.9, 0.9);
     const s = rand(1.6, 5.2);
     psEmit(FX.conf, x, y, z, sx * s, sy * s, sz * s, rand(0.5, 1.2),
            C(kind === 'actor' ? pick(CONFETTI) : 0xf0e6f2));
   }
-  for (let i = 0; i < 5; i++)
+  const sparkN = fxEmitCount(5, 2);
+  for (let i = 0; i < sparkN; i++)
     psEmit(FX.spark, x, y, z, nx * rand(1, 4) + rand(-1.5, 1.5), ny * rand(1, 3) + rand(0, 2), nz * rand(1, 4) + rand(-1.5, 1.5),
            rand(0.16, 0.36), C(0xfff2cc));
   fxRing(x, y, z, nx, ny, nz, C(kind === 'actor' ? 0xffd0e0 : 0xffffff), kind === 'actor' ? 1.1 : 0.7);
 }
 function fxKillBurst(x, y, z, color) {
-  for (let i = 0; i < 46; i++) {
+  const confettiN = fxEmitCount(46, 16);
+  for (let i = 0; i < confettiN; i++) {
     const a = rand(0, TAU), p = rand(-0.6, 1.25), s = rand(2.5, 8);
     psEmit(FX.conf, x, y + rand(0.4, 1.5), z,
            Math.cos(a) * Math.cos(p) * s, Math.sin(p) * s + 3.5, Math.sin(a) * Math.cos(p) * s,
            rand(1.0, 2.0), C(pick(CONFETTI)));
   }
-  for (let i = 0; i < 20; i++) {
+  const sparkN = fxEmitCount(20, 8);
+  for (let i = 0; i < sparkN; i++) {
     const a = rand(0, TAU), s = rand(1.5, 5);
     psEmit(FX.spark, x, y + rand(0.6, 1.4), z, Math.cos(a) * s, rand(1, 5), Math.sin(a) * s,
            rand(0.35, 0.8), C(0xffffff));
@@ -188,7 +213,8 @@ function fxKillBurst(x, y, z, color) {
   fxRing(x, y + 0.9, z, 0, 1, 0, color || C(0xffe0ec), 2.2);
 }
 function fxSpawnPuff(x, y, z, color) {
-  for (let i = 0; i < 22; i++) {
+  const n = fxEmitCount(22, 8);
+  for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), s = rand(1.2, 3.4);
     psEmit(FX.spark, x + Math.cos(a) * 0.4, y + rand(0.1, 1.7), z + Math.sin(a) * 0.4,
            Math.cos(a) * s, rand(0.5, 2.5), Math.sin(a) * s, rand(0.3, 0.7), color || C(0xffffff));
