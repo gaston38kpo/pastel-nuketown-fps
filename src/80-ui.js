@@ -8,6 +8,7 @@ const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
+const elCrossRoot = $('cross');
 
 let crossSpread = 8, crossPunch = 0, hitmarkT = 0, dmgFlash = 0, healFlash = 0;
 
@@ -48,9 +49,11 @@ function updateCrosshair(dt) {
   const p = G.player;
   const spd = p ? Math.hypot(p.vel.x, p.vel.z) : 0;
   const w = p ? WBY[p.weapon] : WEAPONS[0];
-  const base = 7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0);
+  const ads = !!(p && p.ads);
+  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
-  crossSpread = damp(crossSpread, base + crossPunch, 16, dt);
+  crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
+  if (elCrossRoot) elCrossRoot.classList.toggle('ads', ads);
   const s = crossSpread;
   elCross.u.style.top = (-s - 11 + 22) + 'px'; elCross.u.style.transform = 'translateY(' + (-s) + 'px)';
   elCross.d.style.top = (22 + s) + 'px';

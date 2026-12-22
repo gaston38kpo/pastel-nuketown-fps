@@ -298,6 +298,7 @@ let EDGE_COL = C(0x6b5f80);
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 
+const BASE_FOV = 74;
 let renderer, scene, camera, sunLight;
 let SOFTWARE_GPU = false;
 
@@ -347,7 +348,7 @@ function initRenderer() {
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(C(0xd7dcf2), 95, 250);
 
-  camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.06, 400);
+  camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.06, 400);
   camera.rotation.order = 'YXZ';
 
   addEventListener('resize', () => {

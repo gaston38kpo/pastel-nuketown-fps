@@ -14,7 +14,7 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var MAX_PLAYERS = 4;
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
@@ -263,7 +263,8 @@
     }
     if (typeof message.jump !== 'boolean' ||
         typeof message.sprint !== 'boolean' ||
-        typeof message.fire !== 'boolean') {
+        typeof message.fire !== 'boolean' ||
+        typeof message.aim !== 'boolean') {
       return result(false, null, 'input buttons must be booleans');
     }
     if (ALLOWED_WEAPONS.indexOf(message.weapon) === -1) {
@@ -284,6 +285,7 @@
       jump: message.jump,
       sprint: message.sprint,
       fire: message.fire,
+      aim: message.aim,
       fireSeq: message.fireSeq,
       yaw: wrapAngle(message.yaw),
       pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),

@@ -72,7 +72,7 @@ function client(t, url) {
 function input(round, seq) {
   return {
     t: 'input', v: Protocol.VERSION, round, seq,
-    fwd: 1, strafe: 0, jump: false, sprint: false, fire: false,
+    fwd: 1, strafe: 0, jump: false, sprint: false, fire: false, aim: false,
     fireSeq: 0, reloadSeq: 0, yaw: 0, pitch: 0, weapon: 'smg'
   };
 }

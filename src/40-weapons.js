@@ -8,7 +8,8 @@ const WEAPONS = [
   {
     id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
     mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
-    spread: 0.021, spreadMove: 0.030, pellets: 1, reload: 1.55, range: 90,
+    spread: 0.021, spreadMove: 0.030, adsSpread: 0.45, adsFov: 52,
+    pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
     col: { body: 0xffb7c5, accent: 0xb8f2d8, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xffd9e8, tracer: 0xffb7c5
@@ -16,7 +17,8 @@ const WEAPONS = [
   {
     id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
     mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
-    spread: 0.075, spreadMove: 0.088, pellets: 9, reload: 2.3, range: 34,
+    spread: 0.075, spreadMove: 0.088, adsSpread: 0.55, adsFov: 56,
+    pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
     col: { body: 0xffefa8, accent: 0xff9aa2, metal: 0xe9e2f2, grip: 0xd8a97a },
     flash: 0xffd8b0, tracer: 0xffc79a
@@ -24,13 +26,18 @@ const WEAPONS = [
   {
     id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
     mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
-    spread: 0.004, spreadMove: 0.030, pellets: 1, reload: 1.9, range: 140,
+    spread: 0.004, spreadMove: 0.030, adsSpread: 0.30, adsFov: 36,
+    pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,
     col: { body: 0xd4c5f9, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xc9e8ff, tracer: 0xbcd8ff
   }
 ];
 const WBY = {}; WEAPONS.forEach(w => WBY[w.id] = w);
+
+/* Hold right-click to aim: tighter spread, a narrower view and slower feet. */
+const ADS_SPEED_MUL = 0.62;
+const ADS_SENS_MUL = 0.55;
 
 /* =====================================================================
    VIEWMODEL SCENE
@@ -188,7 +195,8 @@ const VM = {
   reloadT: 0, reloadDur: 0,
   flashT: 0,
   sprint: 0,
-  landDip: 0
+  landDip: 0,
+  ads: 0
 };
 
 function vmSetWeapon(id, instant) {
@@ -218,17 +226,20 @@ function updateViewmodel(dt, st) {
   VM.recoilV += -VM.recoil * 210 * dt;  VM.recoilV *= Math.exp(-13 * dt);  VM.recoil += VM.recoilV * dt;
   VM.rotV    += -VM.rot * 190 * dt;     VM.rotV    *= Math.exp(-12 * dt);  VM.rot    += VM.rotV * dt;
 
+  VM.ads = damp(VM.ads, st.ads ? 1 : 0, 14, dt);
+  const ads = VM.ads;
+
   // walk bob
   const spd = Math.hypot(st.vel.x, st.vel.z);
   const moving = spd > 0.6 && st.onGround;
   VM.bobT += dt * (moving ? (5.6 + spd * 0.85) : 1.6);
-  const amp = moving ? Math.min(spd / 8, 1) * 0.020 : 0.0035;
+  const amp = (moving ? Math.min(spd / 8, 1) * 0.020 : 0.0035) * (1 - 0.55 * ads);
   VM.bob.x = damp(VM.bob.x, Math.cos(VM.bobT) * amp * 1.5, 14, dt);
   VM.bob.y = damp(VM.bob.y, Math.abs(Math.sin(VM.bobT)) * -amp, 14, dt);
 
   // sway lags the mouse
-  VM.swayT.x = damp(VM.swayT.x, clamp(-st.lookDX * 0.9, -0.06, 0.06), 9, dt);
-  VM.swayT.y = damp(VM.swayT.y, clamp(-st.lookDY * 0.9, -0.05, 0.05), 9, dt);
+  VM.swayT.x = damp(VM.swayT.x, clamp(-st.lookDX * 0.9 * (1 - 0.6 * ads), -0.06, 0.06), 9, dt);
+  VM.swayT.y = damp(VM.swayT.y, clamp(-st.lookDY * 0.9 * (1 - 0.6 * ads), -0.05, 0.05), 9, dt);
   VM.sway.x = damp(VM.sway.x, VM.swayT.x, 11, dt);
   VM.sway.y = damp(VM.sway.y, VM.swayT.y, 11, dt);
 
@@ -243,8 +254,8 @@ function updateViewmodel(dt, st) {
   // base hip pose
   /* Held low-right. pz must clear the gun's own stock (local z up to +0.44
      before scaling) or the breech pokes through the near plane. */
-  let px = 0.155, py = -0.098, pz = -0.52;
-  let rxB = -0.015, ryB = 0.055;   // slight toe-in so we read the gun's side
+  let px = 0.155 * (1 - ads), py = -0.098 + 0.045 * ads, pz = -0.52 + 0.09 * ads;
+  let rxB = -0.015 * (1 - ads), ryB = 0.055 * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;
 
   // swap dip

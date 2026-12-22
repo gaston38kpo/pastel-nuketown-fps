@@ -3,7 +3,7 @@
    ===================================================================== */
 
 const FIXED = 1 / 60;
-let lastT = 0, titleOrbit = 0;
+let lastT = 0, titleOrbit = 0, adsBlend = 0;
 const PROF = { sim: 0, anim: 0, render: 0, frames: 0 };
 
 /* Death cam: up and BEHIND (forward is (sin yaw, cos yaw), so behind is the
@@ -24,6 +24,13 @@ function placeDeathCam(p) {
 function updateCamera(dt) {
   if (G.frozen) return;                       // screenshotPose owns the camera
   const p = G.player;
+
+  const adsOn = !!(G.started && !G.paused && p && p.alive && p.ads);
+  adsBlend = damp(adsBlend, adsOn ? 1 : 0, 14, dt);
+  const w = p ? WBY[p.weapon] : null;
+  const adsFov = w && w.adsFov ? w.adsFov : 52;
+  const fov = BASE_FOV + (adsFov - BASE_FOV) * adsBlend;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
   if (!G.started || G.paused) {               // slow orbit behind the title card
     titleOrbit += dt * 0.055;
@@ -153,7 +160,8 @@ function frame(now) {
       vel: G.player ? G.player.vel : { x: 0, y: 0, z: 0 },
       onGround: G.player ? G.player.onGround : true,
       lookDX: IN.lookDX, lookDY: IN.lookDY,
-      sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing
+      sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing,
+      ads: !G.paused && !!(G.player && G.player.ads)
     });
     animateAll(dt);
     updateCrosshair(dt);
@@ -202,6 +210,7 @@ function boot() {
   const quitToMainMenu = () => {
     SFX.ui();
     IN.firing = false;
+    IN.aiming = false;
     IN.sprinting = false;
     for (const code of Object.keys(KEY)) KEY[code] = false;
     const settingsPanel = document.getElementById('settingsPanel');

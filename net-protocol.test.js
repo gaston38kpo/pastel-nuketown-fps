@@ -25,6 +25,7 @@ function validInput(overrides) {
     jump: false,
     sprint: true,
     fire: false,
+    aim: false,
     fireSeq: 0,
     yaw: 0.75,
     pitch: -0.2,
@@ -119,7 +120,7 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.NUKETOWN_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 2);
+  assert.equal(Protocol.VERSION, 3);
   assert.equal(Protocol.MAX_PLAYERS, 4);
   assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
 });
@@ -229,6 +230,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     strafe: -3,
     jump: true,
     fire: true,
+    aim: true,
     fireSeq: 7,
     yaw: Math.PI * 3,
     pitch: 99,
@@ -242,7 +244,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
   assert.equal(sanitized.error, null);
   assert.deepEqual(sanitized.value, {
     t: 'input',
-    v: 2,
+    v: 3,
     round: 1,
     seq: 9,
     fwd: 1,
@@ -250,6 +252,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     jump: true,
     sprint: true,
     fire: true,
+    aim: true,
     fireSeq: 7,
     yaw: -Math.PI,
     pitch: Protocol.MAX_PITCH,
@@ -274,6 +277,7 @@ test('rejects stale sequences, malformed controls, and unknown weapons', () => {
     [validInput({ jump: 1 }), 'booleans'],
     [validInput({ sprint: null }), 'booleans'],
     [validInput({ fire: 'yes' }), 'booleans'],
+    [validInput({ aim: 1 }), 'booleans'],
     [validInput({ weapon: 'laser' }), 'weapon'],
     [validInput({ fireSeq: -1 }), 'counters'],
     [validInput({ fireSeq: 0.5 }), 'counters'],

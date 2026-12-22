@@ -46,6 +46,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #cross .dot{left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%}
 #cross .t{left:50%;width:4px;height:11px;margin-left:-2px}
 #cross .h{top:50%;height:4px;width:11px;margin-top:-2px}
+#cross.ads .t,#cross.ads .h{background:#ffe27a}
 #hitmark{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:12;
   opacity:0;pointer-events:none}
 #hitmark span{position:absolute;left:50%;top:50%;width:16px;height:4px;margin:-2px 0 0 -8px;
@@ -479,7 +480,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   </div>
   <div class="keys">
     <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span>
-    <span><b>Ratón</b> Apuntar</span><span><b>Clic izq.</b> Disparar</span><span><b>R</b> Recargar</span>
+    <span><b>Ratón</b> Mirar</span><span><b>Clic izq.</b> Disparar</span><span><b>Clic der.</b> Apuntar</span><span><b>R</b> Recargar</span>
     <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
 </div>
@@ -1825,7 +1826,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
   var MAX_PLAYERS = 4;
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
@@ -2074,7 +2075,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     }
     if (typeof message.jump !== 'boolean' ||
         typeof message.sprint !== 'boolean' ||
-        typeof message.fire !== 'boolean') {
+        typeof message.fire !== 'boolean' ||
+        typeof message.aim !== 'boolean') {
       return result(false, null, 'input buttons must be booleans');
     }
     if (ALLOWED_WEAPONS.indexOf(message.weapon) === -1) {
@@ -2095,6 +2097,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       jump: message.jump,
       sprint: message.sprint,
       fire: message.fire,
+      aim: message.aim,
       fireSeq: message.fireSeq,
       yaw: wrapAngle(message.yaw),
       pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),
@@ -2522,6 +2525,7 @@ let EDGE_COL = C(0x6b5f80);
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 
+const BASE_FOV = 74;
 let renderer, scene, camera, sunLight;
 let SOFTWARE_GPU = false;
 
@@ -2571,7 +2575,7 @@ function initRenderer() {
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(C(0xd7dcf2), 95, 250);
 
-  camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, 0.06, 400);
+  camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.06, 400);
   camera.rotation.order = 'YXZ';
 
   addEventListener('resize', () => {
@@ -3706,7 +3710,8 @@ const WEAPONS = [
   {
     id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
     mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
-    spread: 0.021, spreadMove: 0.030, pellets: 1, reload: 1.55, range: 90,
+    spread: 0.021, spreadMove: 0.030, adsSpread: 0.45, adsFov: 52,
+    pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
     col: { body: 0xffb7c5, accent: 0xb8f2d8, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xffd9e8, tracer: 0xffb7c5
@@ -3714,7 +3719,8 @@ const WEAPONS = [
   {
     id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
     mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
-    spread: 0.075, spreadMove: 0.088, pellets: 9, reload: 2.3, range: 34,
+    spread: 0.075, spreadMove: 0.088, adsSpread: 0.55, adsFov: 56,
+    pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
     col: { body: 0xffefa8, accent: 0xff9aa2, metal: 0xe9e2f2, grip: 0xd8a97a },
     flash: 0xffd8b0, tracer: 0xffc79a
@@ -3722,13 +3728,18 @@ const WEAPONS = [
   {
     id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
     mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
-    spread: 0.004, spreadMove: 0.030, pellets: 1, reload: 1.9, range: 140,
+    spread: 0.004, spreadMove: 0.030, adsSpread: 0.30, adsFov: 36,
+    pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,
     col: { body: 0xd4c5f9, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xc9e8ff, tracer: 0xbcd8ff
   }
 ];
 const WBY = {}; WEAPONS.forEach(w => WBY[w.id] = w);
+
+/* Hold right-click to aim: tighter spread, a narrower view and slower feet. */
+const ADS_SPEED_MUL = 0.62;
+const ADS_SENS_MUL = 0.55;
 
 /* =====================================================================
    VIEWMODEL SCENE
@@ -3886,7 +3897,8 @@ const VM = {
   reloadT: 0, reloadDur: 0,
   flashT: 0,
   sprint: 0,
-  landDip: 0
+  landDip: 0,
+  ads: 0
 };
 
 function vmSetWeapon(id, instant) {
@@ -3916,17 +3928,20 @@ function updateViewmodel(dt, st) {
   VM.recoilV += -VM.recoil * 210 * dt;  VM.recoilV *= Math.exp(-13 * dt);  VM.recoil += VM.recoilV * dt;
   VM.rotV    += -VM.rot * 190 * dt;     VM.rotV    *= Math.exp(-12 * dt);  VM.rot    += VM.rotV * dt;
 
+  VM.ads = damp(VM.ads, st.ads ? 1 : 0, 14, dt);
+  const ads = VM.ads;
+
   // walk bob
   const spd = Math.hypot(st.vel.x, st.vel.z);
   const moving = spd > 0.6 && st.onGround;
   VM.bobT += dt * (moving ? (5.6 + spd * 0.85) : 1.6);
-  const amp = moving ? Math.min(spd / 8, 1) * 0.020 : 0.0035;
+  const amp = (moving ? Math.min(spd / 8, 1) * 0.020 : 0.0035) * (1 - 0.55 * ads);
   VM.bob.x = damp(VM.bob.x, Math.cos(VM.bobT) * amp * 1.5, 14, dt);
   VM.bob.y = damp(VM.bob.y, Math.abs(Math.sin(VM.bobT)) * -amp, 14, dt);
 
   // sway lags the mouse
-  VM.swayT.x = damp(VM.swayT.x, clamp(-st.lookDX * 0.9, -0.06, 0.06), 9, dt);
-  VM.swayT.y = damp(VM.swayT.y, clamp(-st.lookDY * 0.9, -0.05, 0.05), 9, dt);
+  VM.swayT.x = damp(VM.swayT.x, clamp(-st.lookDX * 0.9 * (1 - 0.6 * ads), -0.06, 0.06), 9, dt);
+  VM.swayT.y = damp(VM.swayT.y, clamp(-st.lookDY * 0.9 * (1 - 0.6 * ads), -0.05, 0.05), 9, dt);
   VM.sway.x = damp(VM.sway.x, VM.swayT.x, 11, dt);
   VM.sway.y = damp(VM.sway.y, VM.swayT.y, 11, dt);
 
@@ -3941,8 +3956,8 @@ function updateViewmodel(dt, st) {
   // base hip pose
   /* Held low-right. pz must clear the gun's own stock (local z up to +0.44
      before scaling) or the breech pokes through the near plane. */
-  let px = 0.155, py = -0.098, pz = -0.52;
-  let rxB = -0.015, ryB = 0.055;   // slight toe-in so we read the gun's side
+  let px = 0.155 * (1 - ads), py = -0.098 + 0.045 * ads, pz = -0.52 + 0.09 * ads;
+  let rxB = -0.015 * (1 - ads), ryB = 0.055 * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;
 
   // swap dip
@@ -4701,7 +4716,7 @@ function makeActor(opts) {
     skill: opts.skill || 'normal',
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     yaw: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
-    bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false,
+    bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false, ads: false,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
@@ -4770,7 +4785,7 @@ function respawnActor(a, instant) {
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
   a.yaw = spawnYaw; a.pitch = 0;
   a.aimYaw = spawnYaw; a.aimPitch = 0; a.bodyYaw = spawnYaw + Math.PI;
-  a.health = a.maxHealth; a.alive = true;
+  a.health = a.maxHealth; a.alive = true; a.ads = false;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
   a.shield = CFG.spawnShield;
   a.streak = 0;
@@ -4926,7 +4941,7 @@ function fireWeapon(a) {
 
   const ex = a.pos.x, ey = actorEye(a), ez = a.pos.z;
   const moving = Math.hypot(a.vel.x, a.vel.z) > 1.6;
-  const spread = moving ? w.spreadMove : w.spread;
+  const spread = (moving ? w.spreadMove : w.spread) * (a.ads ? w.adsSpread : 1);
 
   // muzzle origin for tracers: bots use their gun, the player uses the viewmodel
   let mx = ex, my = ey, mz = ez;
@@ -5067,7 +5082,7 @@ function endMatch(winner) {
    ===================================================================== */
 const KEY = {};
 const IN = {
-  lookDX: 0, lookDY: 0, firing: false, sprinting: false, locked: false,
+  lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
   fireSeq: 0, reloadSeq: 0
 };
 let mouseSens = 0.0021;
@@ -5089,12 +5104,19 @@ function initInput() {
     if (e.code === 'Tab') setBoard(false);
   });
   addEventListener('mousedown', e => {
-    if (IN.locked && e.button === 0) {
+    if (!IN.locked) return;
+    if (e.button === 0) {
       if (!IN.firing) IN.fireSeq++;
       IN.firing = true;
+    } else if (e.button === 2) {
+      IN.aiming = true;
     }
   });
-  addEventListener('mouseup', e => { if (e.button === 0) IN.firing = false; });
+  addEventListener('mouseup', e => {
+    if (e.button === 0) IN.firing = false;
+    else if (e.button === 2) IN.aiming = false;
+  });
+  addEventListener('contextmenu', e => { if (IN.locked) e.preventDefault(); });
   addEventListener('wheel', e => {
     if (!IN.locked) return;
     const order = ['smg', 'shotgun', 'rifle'];
@@ -5105,14 +5127,16 @@ function initInput() {
   addEventListener('mousemove', e => {
     if (!IN.locked) return;
     const dx = e.movementX || 0, dy = e.movementY || 0;
-    G.player.yaw -= dx * mouseSens;
-    G.player.pitch = clamp(G.player.pitch - dy * mouseSens, -1.45, 1.45);
+    const sens = mouseSens * (G.player.ads ? ADS_SENS_MUL : 1);
+    G.player.yaw -= dx * sens;
+    G.player.pitch = clamp(G.player.pitch - dy * sens, -1.45, 1.45);
     IN.lookDX = clamp(IN.lookDX + dx * 0.006, -1, 1);
     IN.lookDY = clamp(IN.lookDY + dy * 0.006, -1, 1);
   });
 
   document.addEventListener('pointerlockchange', () => {
     IN.locked = document.pointerLockElement === canvas;
+    if (!IN.locked) { IN.aiming = false; IN.firing = false; }
     if (!IN.locked && G.started && !G.over) setPaused(true);
     else if (IN.locked) setPaused(false);
   });
@@ -5155,6 +5179,7 @@ function syncPlayerAmmoStore() {
 function stepPlayer(a, dt) {
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
   if (!a.alive) {
+    a.ads = false;
     if (typeof netIsGuest === 'function' && netIsGuest()) return;
     a.respawnT -= dt;
     if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
@@ -5164,12 +5189,15 @@ function stepPlayer(a, dt) {
   const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
   const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
   const firing = acceptsInput && IN.firing;
-  IN.sprinting = acceptsInput && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
+  const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
+  a.ads = wantAds;
+  IN.sprinting = acceptsInput && !wantAds && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
 
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   const sprinting = IN.sprinting && fwd > 0 && !firing && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (wantAds) speed *= ADS_SPEED_MUL;
 
   /* forward = (sin y, cos y); right = cross(forward, up) = (-cos y, sin y).
      Getting this sign wrong makes D strafe left, which is subtle enough to
@@ -5236,7 +5264,7 @@ function stepRemotePlayer(a, dt) {
 
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
-    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false,
+    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false,
     fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
@@ -5254,8 +5282,10 @@ function stepRemotePlayer(a, dt) {
   const str = clamp(it.strafe || 0, -1, 1);
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
-  const sprinting = !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
+  a.ads = !!it.aim && a.reloadT <= 0;
+  const sprinting = !a.ads && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.ads) speed *= ADS_SPEED_MUL;
 
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
   let mx = sy * fwd - cy * str;
@@ -6161,6 +6191,7 @@ function netBeginMatch() {
   NET.lastKillerId = null;
   NET.scoreSignature = '';
   IN.firing = false;
+  IN.aiming = false;
   IN._heldSemi = false;
   IN.fireSeq = 0;
   IN.reloadSeq = 0;
@@ -6193,6 +6224,7 @@ function netLeaveLobby() {
 function netReturnToLobby() {
   if (!netIsMultiplayer() || NET.phase !== 'lobby') return;
   IN.firing = false;
+  IN.aiming = false;
   exitPointerLock();
   document.getElementById('hud').classList.add('hide');
   document.getElementById('dead').classList.add('off');
@@ -6210,6 +6242,7 @@ function netReturnToLobby() {
 function netEndSession(message) {
   exitPointerLock();
   IN.firing = false;
+  IN.aiming = false;
   IN.sprinting = false;
   document.getElementById('hud').classList.add('hide');
   document.getElementById('dead').classList.add('off');
@@ -6317,6 +6350,7 @@ function netFrame(now) {
     jump: active && !!KEY.Space,
     sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
     fire: active && !!IN.firing,
+    aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
     reloadSeq: IN.reloadSeq,
     yaw: p.yaw,
@@ -6781,6 +6815,7 @@ const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
+const elCrossRoot = $('cross');
 
 let crossSpread = 8, crossPunch = 0, hitmarkT = 0, dmgFlash = 0, healFlash = 0;
 
@@ -6821,9 +6856,11 @@ function updateCrosshair(dt) {
   const p = G.player;
   const spd = p ? Math.hypot(p.vel.x, p.vel.z) : 0;
   const w = p ? WBY[p.weapon] : WEAPONS[0];
-  const base = 7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0);
+  const ads = !!(p && p.ads);
+  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
-  crossSpread = damp(crossSpread, base + crossPunch, 16, dt);
+  crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
+  if (elCrossRoot) elCrossRoot.classList.toggle('ads', ads);
   const s = crossSpread;
   elCross.u.style.top = (-s - 11 + 22) + 'px'; elCross.u.style.transform = 'translateY(' + (-s) + 'px)';
   elCross.d.style.top = (22 + s) + 'px';
@@ -7169,7 +7206,7 @@ function initSettings() {
    ===================================================================== */
 
 const FIXED = 1 / 60;
-let lastT = 0, titleOrbit = 0;
+let lastT = 0, titleOrbit = 0, adsBlend = 0;
 const PROF = { sim: 0, anim: 0, render: 0, frames: 0 };
 
 /* Death cam: up and BEHIND (forward is (sin yaw, cos yaw), so behind is the
@@ -7190,6 +7227,13 @@ function placeDeathCam(p) {
 function updateCamera(dt) {
   if (G.frozen) return;                       // screenshotPose owns the camera
   const p = G.player;
+
+  const adsOn = !!(G.started && !G.paused && p && p.alive && p.ads);
+  adsBlend = damp(adsBlend, adsOn ? 1 : 0, 14, dt);
+  const w = p ? WBY[p.weapon] : null;
+  const adsFov = w && w.adsFov ? w.adsFov : 52;
+  const fov = BASE_FOV + (adsFov - BASE_FOV) * adsBlend;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
   if (!G.started || G.paused) {               // slow orbit behind the title card
     titleOrbit += dt * 0.055;
@@ -7319,7 +7363,8 @@ function frame(now) {
       vel: G.player ? G.player.vel : { x: 0, y: 0, z: 0 },
       onGround: G.player ? G.player.onGround : true,
       lookDX: IN.lookDX, lookDY: IN.lookDY,
-      sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing
+      sprinting: !G.paused && IN.sprinting, firing: !G.paused && IN.firing,
+      ads: !G.paused && !!(G.player && G.player.ads)
     });
     animateAll(dt);
     updateCrosshair(dt);
@@ -7368,6 +7413,7 @@ function boot() {
   const quitToMainMenu = () => {
     SFX.ui();
     IN.firing = false;
+    IN.aiming = false;
     IN.sprinting = false;
     for (const code of Object.keys(KEY)) KEY[code] = false;
     const settingsPanel = document.getElementById('settingsPanel');

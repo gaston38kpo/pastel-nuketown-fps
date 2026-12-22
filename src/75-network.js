@@ -745,6 +745,7 @@ function netBeginMatch() {
   NET.lastKillerId = null;
   NET.scoreSignature = '';
   IN.firing = false;
+  IN.aiming = false;
   IN._heldSemi = false;
   IN.fireSeq = 0;
   IN.reloadSeq = 0;
@@ -777,6 +778,7 @@ function netLeaveLobby() {
 function netReturnToLobby() {
   if (!netIsMultiplayer() || NET.phase !== 'lobby') return;
   IN.firing = false;
+  IN.aiming = false;
   exitPointerLock();
   document.getElementById('hud').classList.add('hide');
   document.getElementById('dead').classList.add('off');
@@ -794,6 +796,7 @@ function netReturnToLobby() {
 function netEndSession(message) {
   exitPointerLock();
   IN.firing = false;
+  IN.aiming = false;
   IN.sprinting = false;
   document.getElementById('hud').classList.add('hide');
   document.getElementById('dead').classList.add('off');
@@ -901,6 +904,7 @@ function netFrame(now) {
     jump: active && !!KEY.Space,
     sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
     fire: active && !!IN.firing,
+    aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
     reloadSeq: IN.reloadSeq,
     yaw: p.yaw,

@@ -40,7 +40,7 @@ function makeActor(opts) {
     skill: opts.skill || 'normal',
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     yaw: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
-    bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false,
+    bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false, ads: false,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
@@ -109,7 +109,7 @@ function respawnActor(a, instant) {
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
   a.yaw = spawnYaw; a.pitch = 0;
   a.aimYaw = spawnYaw; a.aimPitch = 0; a.bodyYaw = spawnYaw + Math.PI;
-  a.health = a.maxHealth; a.alive = true;
+  a.health = a.maxHealth; a.alive = true; a.ads = false;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
   a.shield = CFG.spawnShield;
   a.streak = 0;
@@ -265,7 +265,7 @@ function fireWeapon(a) {
 
   const ex = a.pos.x, ey = actorEye(a), ez = a.pos.z;
   const moving = Math.hypot(a.vel.x, a.vel.z) > 1.6;
-  const spread = moving ? w.spreadMove : w.spread;
+  const spread = (moving ? w.spreadMove : w.spread) * (a.ads ? w.adsSpread : 1);
 
   // muzzle origin for tracers: bots use their gun, the player uses the viewmodel
   let mx = ex, my = ey, mz = ez;
@@ -406,7 +406,7 @@ function endMatch(winner) {
    ===================================================================== */
 const KEY = {};
 const IN = {
-  lookDX: 0, lookDY: 0, firing: false, sprinting: false, locked: false,
+  lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
   fireSeq: 0, reloadSeq: 0
 };
 let mouseSens = 0.0021;
@@ -428,12 +428,19 @@ function initInput() {
     if (e.code === 'Tab') setBoard(false);
   });
   addEventListener('mousedown', e => {
-    if (IN.locked && e.button === 0) {
+    if (!IN.locked) return;
+    if (e.button === 0) {
       if (!IN.firing) IN.fireSeq++;
       IN.firing = true;
+    } else if (e.button === 2) {
+      IN.aiming = true;
     }
   });
-  addEventListener('mouseup', e => { if (e.button === 0) IN.firing = false; });
+  addEventListener('mouseup', e => {
+    if (e.button === 0) IN.firing = false;
+    else if (e.button === 2) IN.aiming = false;
+  });
+  addEventListener('contextmenu', e => { if (IN.locked) e.preventDefault(); });
   addEventListener('wheel', e => {
     if (!IN.locked) return;
     const order = ['smg', 'shotgun', 'rifle'];
@@ -444,14 +451,16 @@ function initInput() {
   addEventListener('mousemove', e => {
     if (!IN.locked) return;
     const dx = e.movementX || 0, dy = e.movementY || 0;
-    G.player.yaw -= dx * mouseSens;
-    G.player.pitch = clamp(G.player.pitch - dy * mouseSens, -1.45, 1.45);
+    const sens = mouseSens * (G.player.ads ? ADS_SENS_MUL : 1);
+    G.player.yaw -= dx * sens;
+    G.player.pitch = clamp(G.player.pitch - dy * sens, -1.45, 1.45);
     IN.lookDX = clamp(IN.lookDX + dx * 0.006, -1, 1);
     IN.lookDY = clamp(IN.lookDY + dy * 0.006, -1, 1);
   });
 
   document.addEventListener('pointerlockchange', () => {
     IN.locked = document.pointerLockElement === canvas;
+    if (!IN.locked) { IN.aiming = false; IN.firing = false; }
     if (!IN.locked && G.started && !G.over) setPaused(true);
     else if (IN.locked) setPaused(false);
   });
@@ -494,6 +503,7 @@ function syncPlayerAmmoStore() {
 function stepPlayer(a, dt) {
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
   if (!a.alive) {
+    a.ads = false;
     if (typeof netIsGuest === 'function' && netIsGuest()) return;
     a.respawnT -= dt;
     if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
@@ -503,12 +513,15 @@ function stepPlayer(a, dt) {
   const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
   const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
   const firing = acceptsInput && IN.firing;
-  IN.sprinting = acceptsInput && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
+  const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
+  a.ads = wantAds;
+  IN.sprinting = acceptsInput && !wantAds && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
 
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
   const sprinting = IN.sprinting && fwd > 0 && !firing && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (wantAds) speed *= ADS_SPEED_MUL;
 
   /* forward = (sin y, cos y); right = cross(forward, up) = (-cos y, sin y).
      Getting this sign wrong makes D strafe left, which is subtle enough to
@@ -575,7 +588,7 @@ function stepRemotePlayer(a, dt) {
 
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
-    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false,
+    fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false,
     fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
@@ -593,8 +606,10 @@ function stepRemotePlayer(a, dt) {
   const str = clamp(it.strafe || 0, -1, 1);
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
-  const sprinting = !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
+  a.ads = !!it.aim && a.reloadT <= 0;
+  const sprinting = !a.ads && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
+  if (a.ads) speed *= ADS_SPEED_MUL;
 
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
   let mx = sy * fwd - cy * str;
