@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — boot, camera, main loop, debug contract
+   PASTEL ITO — boot, camera, main loop, debug contract
    ===================================================================== */
 
 const FIXED = 1 / 60;
@@ -310,7 +310,7 @@ function stageCombat(anchor) {
   for (let k = 0; k < 3; k++) { updateFX(FIXED); animateAll(FIXED); }
 }
 
-window.NUKETOWN_DEBUG = {
+window.PASTEL_ITO_DEBUG = {
   THREE: THREE,
   get scene() { return scene; },
   get camera() { return camera; },

@@ -7,7 +7,7 @@
     module.exports = protocol;
   }
   if (root) {
-    root.NUKETOWN_PROTOCOL = protocol;
+    root.PASTEL_ITO_PROTOCOL = protocol;
   }
 }(typeof globalThis !== 'undefined'
   ? globalThis

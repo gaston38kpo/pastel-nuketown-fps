@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — world: the map made visible
+   PASTEL ITO — world: the map made visible
    Everything static lands in ONE vertex-coloured mesh + ONE line mesh,
    so the whole town is two draw calls.
    ===================================================================== */
@@ -434,7 +434,7 @@ function buildWorld() {
     }
   }
 
-  /* ================= THE NUKE TOWER (the reason it's called Nuketown) */
+  /* ================= THE NUKE TOWER (the arena's landmark) */
   {
     const tx = -6, tz = -74, h = 34;
     const steel = C(0xe3d9ee);
@@ -456,7 +456,7 @@ function buildWorld() {
     B.box([tx - 0.35, h + 4.6, tz - 0.35], [tx + 0.35, h + 4.9, tz + 0.35], C(0xfff3c4));
   }
 
-  /* ---- roadside sign: WELCOME TO NUKETOWN ---- */
+  /* ---- roadside sign: WELCOME TO PASTEL ITO ---- */
   {
     const sx = 28.5, sz = -8.5;
     ngonPrism(B, 'y', 0, 3.2, sx - 1.6, sz, 0.16, 6, C(PAL.wood));
@@ -538,10 +538,10 @@ function applyCloudQuality(count) {
 }
 
 /* =====================================================================
-   MANNEQUINS — Nuketown's signature. Separate objects so they spin and
+   MANNEQUINS — the arena's signature. Separate objects so they spin and
    topple when you shoot them.
    ===================================================================== */
-/* Mannequins are Nuketown's signature prop, but in a free-for-all a pastel
+/* Mannequins are the arena's signature prop, but in a free-for-all a pastel
    humanoid the same size and colour family as a bot is a false target you
    waste bullets on. So they get deliberately de-humanised: ONE cool ivory
    material (never a jersey colour), visible joint seams, a turned display

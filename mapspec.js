@@ -1,13 +1,13 @@
 /* =====================================================================
-   PASTEL NUKETOWN — SHARED MAP SPEC  (contract file; do not restructure)
+   PASTEL ITO — SHARED MAP SPEC  (contract file; do not restructure)
    =====================================================================
    Consumed by BOTH:
-     - index.html   (renderer + engine)   -> globalThis.NUKETOWN_MAP
+     - index.html   (renderer + engine)   -> globalThis.PASTEL_ITO_MAP
      - bots.js      (nav + AI)            -> require('./mapspec.js')
 
    COORDINATES
      Y is up, meters. Street runs along X. Map is 180deg-rotationally
-     symmetric about the origin (classic Nuketown): House A sits north
+     symmetric about the origin (classic two-house layout): House A sits north
      (-Z), House B south (+Z); bus at the west end, truck at the east.
 
      x in [-30, 30]   long axis (street)
@@ -24,7 +24,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.NUKETOWN_MAP = api;
+  root.PASTEL_ITO_MAP = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -42,7 +42,7 @@
 
   // --- emit helpers ---------------------------------------------------
   // s = +1 -> House A (north).  s = -1 -> House B (south), mirrored
-  // through the origin, which is exactly Nuketown's rotational symmetry.
+  // through the origin, which is exactly the map's rotational symmetry.
   function box(s, x0, y0, z0, x1, y1, z1, mat, house) {
     const ax = s > 0 ? x0 : -x1, bx = s > 0 ? x1 : -x0;
     const az = s > 0 ? z0 : -z1, bz = s > 0 ? z1 : -z0;
@@ -187,7 +187,7 @@
   solids.push({ min: [B.minX, 0, B.maxZ], max: [B.maxX, PH, B.maxZ + 0.6], mat: 'perimeter' });
 
   /* =====================================================================
-     SPAWNS  — two end clusters (classic Nuketown) + yard fillers.
+     SPAWNS  — two end clusters (classic two-house layout) + yard fillers.
      yaw: radians, 0 = +X. Spawns face roughly toward map centre.
      ===================================================================== */
   const spawnPts = [

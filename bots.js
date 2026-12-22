@@ -1,10 +1,10 @@
 /* =====================================================================
-   PASTEL NUKETOWN — NON-VISUAL NAVIGATION + BOT AI
+   PASTEL ITO — NON-VISUAL NAVIGATION + BOT AI
    ===================================================================== */
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.NUKETOWN_AI = api;
+  root.PASTEL_ITO_AI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -97,7 +97,7 @@
   function buildNav(map) {
     if (!map || !map.bounds || !Array.isArray(map.levels) ||
         !Array.isArray(map.solids) || !map.actor) {
-      throw new TypeError('buildNav requires a valid Nuketown map spec');
+      throw new TypeError('buildNav requires a valid Pastel Ito map spec');
     }
 
     const cellSize = 0.85;

@@ -1,12 +1,12 @@
 /* =====================================================================
-   PASTEL NUKETOWN — host-authoritative browser multiplayer
+   PASTEL ITO — host-authoritative browser multiplayer
 
    The WebSocket server is deliberately only a room relay. The host browser
    runs the existing simulation and publishes snapshots; guests predict their
    own movement, send input, and interpolate everybody else.
    ===================================================================== */
 
-const NETP = globalThis.NUKETOWN_PROTOCOL;
+const NETP = globalThis.PASTEL_ITO_PROTOCOL;
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -291,7 +291,7 @@ function netErrorText(code) {
 }
 
 function netRecoverVersionMismatch(message) {
-  const key = 'pastel-nuketown-version-reload';
+  const key = 'pastel-ito-version-reload';
   const now = Date.now();
   let lastReload = 0;
   try { lastReload = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
@@ -450,7 +450,7 @@ function netConnect(kind, requestedRoom) {
   const nameEl = document.getElementById('playerName');
   const name = NETP.cleanPlayerName(nameEl && nameEl.value);
   if (nameEl) nameEl.value = name;
-  try { localStorage.setItem('pastel-nuketown-name', name); } catch (e) {}
+  try { localStorage.setItem('pastel-ito-name', name); } catch (e) {}
   const room = NETP.normalizeRoomCode(requestedRoom || '');
   if (kind === 'join' && room.length !== 6) {
     netStatus('Ingresa el código de sala de 6 caracteres.', 'error');
@@ -1264,7 +1264,7 @@ function initNetworkUI() {
   const name = document.getElementById('playerName');
   if (name) {
     let saved = '';
-    try { saved = localStorage.getItem('pastel-nuketown-name') || ''; } catch (e) {}
+    try { saved = localStorage.getItem('pastel-ito-name') || ''; } catch (e) {}
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }

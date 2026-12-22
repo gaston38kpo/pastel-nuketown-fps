@@ -119,7 +119,7 @@ async function startRelay(t, options = {}) {
 }
 
 test('exports one frozen API to CommonJS and globalThis', () => {
-  assert.equal(globalThis.NUKETOWN_PROTOCOL, Protocol);
+  assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
   assert.equal(Protocol.VERSION, 4);
   assert.equal(Protocol.MAX_PLAYERS, 10);
@@ -370,7 +370,7 @@ test('HTTP server serves the game and protocol while rejecting other paths', asy
 
   const protocol = await fetch(`http://127.0.0.1:${port}/net-protocol.js`);
   assert.equal(protocol.status, 200);
-  assert.match(await protocol.text(), /NUKETOWN_PROTOCOL/);
+  assert.match(await protocol.text(), /PASTEL_ITO_PROTOCOL/);
 
   const missing = await fetch(`http://127.0.0.1:${port}/missing`);
   assert.equal(missing.status, 404);

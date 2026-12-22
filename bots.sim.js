@@ -397,7 +397,7 @@ for (const bot of bots) {
 }
 if (!bots.some((bot) => bot.floors.has(1))) failures.push('no bot reached an upper floor');
 
-console.log('Nuketown AI soak summary');
+console.log('Pastel Ito AI soak summary');
 console.log(`  simulated: ${DURATION}s at ${Math.round(1 / DT)} Hz, bots: ${BOT_COUNT}`);
 console.log(`  bot-vs-bot kills: ${totalKills}`);
 console.log(`  median think: ${median(thinkTimesUs).toFixed(3)} us/call`);

@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — weapons & the first-person viewmodel
+   PASTEL ITO — weapons & the first-person viewmodel
    The viewmodel lives in its own scene/camera pair rendered after a
    depth clear, which is how it stays out of walls without clipping.
    ===================================================================== */

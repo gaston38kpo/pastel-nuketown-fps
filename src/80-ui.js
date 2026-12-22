@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — HUD, killfeed, scoreboard, screens
+   PASTEL ITO — HUD, killfeed, scoreboard, screens
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');

@@ -778,13 +778,14 @@ if (isMain) {
 
   relay.listen(port, host, () => {
     const address = relay.address();
-    const shownHost = address && typeof address === 'object'
+    const boundHost = address && typeof address === 'object'
       ? address.address
       : host;
+    const shownHost = boundHost === '0.0.0.0' || boundHost === '::' ? 'localhost' : boundHost;
     const shownPort = address && typeof address === 'object'
       ? address.port
       : port;
-    console.log(`Pastel Nuketown listening on http://${shownHost}:${shownPort}`);
+    console.log(`Pastel Ito listening on http://${shownHost}:${shownPort}`);
   });
 
   const shutdown = async () => {

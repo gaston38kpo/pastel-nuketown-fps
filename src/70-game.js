@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — game: actors, player control, combat, match flow
+   PASTEL ITO — game: actors, player control, combat, match flow
    ===================================================================== */
 
 const CFG = {
@@ -195,12 +195,12 @@ function setupMatch() {
 
 function initAI() {
   try {
-    if (!AI || typeof AI.buildNav !== 'function') throw new Error('NUKETOWN_AI missing');
+    if (!AI || typeof AI.buildNav !== 'function') throw new Error('PASTEL_ITO_AI missing');
     G.nav = AI.buildNav(MAP);
     G.aiOK = true;
   } catch (e) {
     G.aiOK = false; G.aiErr = String(e && e.message || e);
-    console.warn('[nuketown] AI unavailable, using fallback wander brains:', G.aiErr);
+    console.warn('[pastel-ito] AI unavailable, using fallback wander brains:', G.aiErr);
   }
 }
 

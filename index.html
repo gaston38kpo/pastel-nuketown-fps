@@ -2,7 +2,7 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pastel Nuketown — Todos contra todos</title>
+<title>Pastel Ito — Todos contra todos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🫧%3C/text%3E%3C/svg%3E">
 <style>
 :root{
@@ -398,7 +398,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 <div id="scope" aria-hidden="true"><i class="v"></i><i class="h"></i><i class="tv t1"></i><i class="tv t2"></i><i class="tv t3"></i><i class="tv t4"></i><i class="th t1"></i><i class="th t2"></i><i class="th t3"></i><i class="th t4"></i><i class="dot"></i></div>
 
 <div class="screen" id="title">
-  <h1>Pastel <em>Nuketown</em></h1>
+  <h1>Pastel <em>Ito</em></h1>
   <div class="sub">Todos contra todos</div>
   <div id="menu">
     <label class="identity setup-only" for="playerName">
@@ -546,15 +546,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 </script>
 <script>/* ===== mapspec.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — SHARED MAP SPEC  (contract file; do not restructure)
+   PASTEL ITO — SHARED MAP SPEC  (contract file; do not restructure)
    =====================================================================
    Consumed by BOTH:
-     - index.html   (renderer + engine)   -> globalThis.NUKETOWN_MAP
+     - index.html   (renderer + engine)   -> globalThis.PASTEL_ITO_MAP
      - bots.js      (nav + AI)            -> require('./mapspec.js')
 
    COORDINATES
      Y is up, meters. Street runs along X. Map is 180deg-rotationally
-     symmetric about the origin (classic Nuketown): House A sits north
+     symmetric about the origin (classic two-house layout): House A sits north
      (-Z), House B south (+Z); bus at the west end, truck at the east.
 
      x in [-30, 30]   long axis (street)
@@ -571,7 +571,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.NUKETOWN_MAP = api;
+  root.PASTEL_ITO_MAP = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -589,7 +589,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 
   // --- emit helpers ---------------------------------------------------
   // s = +1 -> House A (north).  s = -1 -> House B (south), mirrored
-  // through the origin, which is exactly Nuketown's rotational symmetry.
+  // through the origin, which is exactly the map's rotational symmetry.
   function box(s, x0, y0, z0, x1, y1, z1, mat, house) {
     const ax = s > 0 ? x0 : -x1, bx = s > 0 ? x1 : -x0;
     const az = s > 0 ? z0 : -z1, bz = s > 0 ? z1 : -z0;
@@ -734,7 +734,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   solids.push({ min: [B.minX, 0, B.maxZ], max: [B.maxX, PH, B.maxZ + 0.6], mat: 'perimeter' });
 
   /* =====================================================================
-     SPAWNS  — two end clusters (classic Nuketown) + yard fillers.
+     SPAWNS  — two end clusters (classic two-house layout) + yard fillers.
      yaw: radians, 0 = +X. Spawns face roughly toward map centre.
      ===================================================================== */
   const spawnPts = [
@@ -762,12 +762,12 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 </script>
 <script>/* ===== bots.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — NON-VISUAL NAVIGATION + BOT AI
+   PASTEL ITO — NON-VISUAL NAVIGATION + BOT AI
    ===================================================================== */
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.NUKETOWN_AI = api;
+  root.PASTEL_ITO_AI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -860,7 +860,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   function buildNav(map) {
     if (!map || !map.bounds || !Array.isArray(map.levels) ||
         !Array.isArray(map.solids) || !map.actor) {
-      throw new TypeError('buildNav requires a valid Nuketown map spec');
+      throw new TypeError('buildNav requires a valid Pastel Ito map spec');
     }
 
     const cellSize = 0.85;
@@ -1855,7 +1855,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     module.exports = protocol;
   }
   if (root) {
-    root.NUKETOWN_PROTOCOL = protocol;
+    root.PASTEL_ITO_PROTOCOL = protocol;
   }
 }(typeof globalThis !== 'undefined'
   ? globalThis
@@ -2264,12 +2264,12 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 </script>
 <script>/* ===== src/10-core.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — core: palette, math, geometry builder, sky, lights
+   PASTEL ITO — core: palette, math, geometry builder, sky, lights
    ===================================================================== */
 'use strict';
 
-const MAP = globalThis.NUKETOWN_MAP;
-const AI  = globalThis.NUKETOWN_AI;
+const MAP = globalThis.PASTEL_ITO_MAP;
+const AI  = globalThis.PASTEL_ITO_AI;
 
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');
@@ -2751,7 +2751,7 @@ function buildSky() {
 </script>
 <script>/* ===== src/20-world.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — world: the map made visible
+   PASTEL ITO — world: the map made visible
    Everything static lands in ONE vertex-coloured mesh + ONE line mesh,
    so the whole town is two draw calls.
    ===================================================================== */
@@ -3186,7 +3186,7 @@ function buildWorld() {
     }
   }
 
-  /* ================= THE NUKE TOWER (the reason it's called Nuketown) */
+  /* ================= THE NUKE TOWER (the arena's landmark) */
   {
     const tx = -6, tz = -74, h = 34;
     const steel = C(0xe3d9ee);
@@ -3208,7 +3208,7 @@ function buildWorld() {
     B.box([tx - 0.35, h + 4.6, tz - 0.35], [tx + 0.35, h + 4.9, tz + 0.35], C(0xfff3c4));
   }
 
-  /* ---- roadside sign: WELCOME TO NUKETOWN ---- */
+  /* ---- roadside sign: WELCOME TO PASTEL ITO ---- */
   {
     const sx = 28.5, sz = -8.5;
     ngonPrism(B, 'y', 0, 3.2, sx - 1.6, sz, 0.16, 6, C(PAL.wood));
@@ -3290,10 +3290,10 @@ function applyCloudQuality(count) {
 }
 
 /* =====================================================================
-   MANNEQUINS — Nuketown's signature. Separate objects so they spin and
+   MANNEQUINS — the arena's signature. Separate objects so they spin and
    topple when you shoot them.
    ===================================================================== */
-/* Mannequins are Nuketown's signature prop, but in a free-for-all a pastel
+/* Mannequins are the arena's signature prop, but in a free-for-all a pastel
    humanoid the same size and colour family as a bot is a false target you
    waste bullets on. So they get deliberately de-humanised: ONE cool ivory
    material (never a jersey colour), visible joint seams, a turned display
@@ -3535,7 +3535,7 @@ function updateMotes(t) {
 </script>
 <script>/* ===== src/30-physics.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — physics: cylinder-vs-AABB movement + hitscan
+   PASTEL ITO — physics: cylinder-vs-AABB movement + hitscan
    The map is only ~110 boxes, so brute force with an early reject beats
    a broadphase we'd have to debug. Measured well under a millisecond.
    ===================================================================== */
@@ -3793,7 +3793,7 @@ function pickSpawn(actors, selfId) {
 </script>
 <script>/* ===== src/40-weapons.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — weapons & the first-person viewmodel
+   PASTEL ITO — weapons & the first-person viewmodel
    The viewmodel lives in its own scene/camera pair rendered after a
    depth clear, which is how it stays out of walls without clipping.
    ===================================================================== */
@@ -4112,7 +4112,7 @@ function updateViewmodel(dt, st) {
 </script>
 <script>/* ===== src/50-actors.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — characters: chunky cartoon bots, animated by hand
+   PASTEL ITO — characters: chunky cartoon bots, animated by hand
    No skeletons, no clips: a few pivots driven by speed / aim / state.
    ===================================================================== */
 
@@ -4446,7 +4446,7 @@ function animateCharacter(ch, a, dt, t) {
 </script>
 <script>/* ===== src/60-fx.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — FX (confetti, sparkles, tracers, floaters) + audio
+   PASTEL ITO — FX (confetti, sparkles, tracers, floaters) + audio
    ===================================================================== */
 
 const FX = {
@@ -4812,7 +4812,7 @@ const SFX = {
 </script>
 <script>/* ===== src/70-game.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — game: actors, player control, combat, match flow
+   PASTEL ITO — game: actors, player control, combat, match flow
    ===================================================================== */
 
 const CFG = {
@@ -5008,12 +5008,12 @@ function setupMatch() {
 
 function initAI() {
   try {
-    if (!AI || typeof AI.buildNav !== 'function') throw new Error('NUKETOWN_AI missing');
+    if (!AI || typeof AI.buildNav !== 'function') throw new Error('PASTEL_ITO_AI missing');
     G.nav = AI.buildNav(MAP);
     G.aiOK = true;
   } catch (e) {
     G.aiOK = false; G.aiErr = String(e && e.message || e);
-    console.warn('[nuketown] AI unavailable, using fallback wander brains:', G.aiErr);
+    console.warn('[pastel-ito] AI unavailable, using fallback wander brains:', G.aiErr);
   }
 }
 
@@ -5636,14 +5636,14 @@ function startMatch() {
 </script>
 <script>/* ===== src/75-network.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — host-authoritative browser multiplayer
+   PASTEL ITO — host-authoritative browser multiplayer
 
    The WebSocket server is deliberately only a room relay. The host browser
    runs the existing simulation and publishes snapshots; guests predict their
    own movement, send input, and interpolate everybody else.
    ===================================================================== */
 
-const NETP = globalThis.NUKETOWN_PROTOCOL;
+const NETP = globalThis.PASTEL_ITO_PROTOCOL;
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -5928,7 +5928,7 @@ function netErrorText(code) {
 }
 
 function netRecoverVersionMismatch(message) {
-  const key = 'pastel-nuketown-version-reload';
+  const key = 'pastel-ito-version-reload';
   const now = Date.now();
   let lastReload = 0;
   try { lastReload = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
@@ -6087,7 +6087,7 @@ function netConnect(kind, requestedRoom) {
   const nameEl = document.getElementById('playerName');
   const name = NETP.cleanPlayerName(nameEl && nameEl.value);
   if (nameEl) nameEl.value = name;
-  try { localStorage.setItem('pastel-nuketown-name', name); } catch (e) {}
+  try { localStorage.setItem('pastel-ito-name', name); } catch (e) {}
   const room = NETP.normalizeRoomCode(requestedRoom || '');
   if (kind === 'join' && room.length !== 6) {
     netStatus('Ingresa el código de sala de 6 caracteres.', 'error');
@@ -6901,7 +6901,7 @@ function initNetworkUI() {
   const name = document.getElementById('playerName');
   if (name) {
     let saved = '';
-    try { saved = localStorage.getItem('pastel-nuketown-name') || ''; } catch (e) {}
+    try { saved = localStorage.getItem('pastel-ito-name') || ''; } catch (e) {}
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
@@ -7002,7 +7002,7 @@ function initNetworkUI() {
 </script>
 <script>/* ===== src/80-ui.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — HUD, killfeed, scoreboard, screens
+   PASTEL ITO — HUD, killfeed, scoreboard, screens
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');
@@ -7257,7 +7257,7 @@ function setPaused(p) {
 /* =====================================================================
    SETTINGS + SELF-CONTAINED BACKGROUND MUSIC
    ===================================================================== */
-const GAME_SETTINGS_KEY = 'pastel-nuketown-settings-v1';
+const GAME_SETTINGS_KEY = 'pastel-ito-settings-v1';
 const GAME_SETTINGS = {
   sensitivity: 40,
   graphicsQuality: 'auto',
@@ -7485,7 +7485,7 @@ function initSettings() {
 </script>
 <script>/* ===== src/90-main.js ===== */
 /* =====================================================================
-   PASTEL NUKETOWN — boot, camera, main loop, debug contract
+   PASTEL ITO — boot, camera, main loop, debug contract
    ===================================================================== */
 
 const FIXED = 1 / 60;
@@ -7796,7 +7796,7 @@ function stageCombat(anchor) {
   for (let k = 0; k < 3; k++) { updateFX(FIXED); animateAll(FIXED); }
 }
 
-window.NUKETOWN_DEBUG = {
+window.PASTEL_ITO_DEBUG = {
   THREE: THREE,
   get scene() { return scene; },
   get camera() { return camera; },

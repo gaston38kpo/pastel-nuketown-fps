@@ -1,4 +1,4 @@
-# Contributing to Pastel Nuketown
+# Contributing to Pastel Ito
 
 Thanks for wanting to make the game better. This document defines how changes get in. Follow the lane that matches your contribution so it can be reviewed quickly.
 

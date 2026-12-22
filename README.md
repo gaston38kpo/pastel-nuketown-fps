@@ -1,8 +1,8 @@
-# Pastel Nuketown — Browser Multiplayer FPS Game
+# Pastel Ito — Browser Multiplayer FPS Game
 
-Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled Nuketown-inspired arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 10 players. No downloads, no plugins, no accounts — open the page and play.
+Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled two-house arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 10 players. No downloads, no plugins, no accounts — open the page and play.
 
-![Pastel Nuketown title screen showing the pastel-coloured arena map with two houses, a bus, and a truck](shots/title.png)
+![Pastel Ito title screen showing the pastel-coloured arena map with two houses, a bus, and a truck](shots/title.png)
 
 ## Features
 
@@ -76,7 +76,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 
 ## Architecture
 
-Pastel Nuketown uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it).
+Pastel Ito uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it).
 
 ```
 src/
@@ -122,8 +122,8 @@ The test suite covers bot navigation, weapon validation, wire protocol parsing, 
 
 ## FAQ
 
-**Does Pastel Nuketown require a download or install?**
-No. Pastel Nuketown runs entirely in the browser. Open the page, click the canvas, and play. The only server-side requirement is Node.js >= 18.14 to run the WebSocket relay.
+**Does Pastel Ito require a download or install?**
+No. Pastel Ito runs entirely in the browser. Open the page, click the canvas, and play. The only server-side requirement is Node.js >= 18.14 to run the WebSocket relay.
 
 **How many players can join a multiplayer room?**
 Up to 10 players per room. The server enforces this limit in the protocol (`MAX_PLAYERS = 10`).
@@ -135,7 +135,7 @@ Yes. Solo mode fills the arena with 8 AI bots across three difficulty levels. Bo
 Any modern evergreen browser: Chrome, Firefox, Edge, and Safari. The game uses Pointer Lock, WebGL (via Three.js), and WebSockets.
 
 **Is there a game engine or framework?**
-No. Pastel Nuketown is written in vanilla JavaScript with Three.js for rendering. There is no React, no Unity, no Godot, and no bundler. The build step is a shell script that concatenates source files.
+No. Pastel Ito is written in vanilla JavaScript with Three.js for rendering. There is no React, no Unity, no Godot, and no bundler. The build step is a shell script that concatenates source files.
 
 **How does multiplayer networking work?**
 The server (`server.mjs`) runs a host-authoritative relay over WebSockets. Clients send sanitised input; the server broadcasts snapshots and events. The client interpolates remote players and predicts local movement. The wire format is defined in `net-protocol.js`, a shared module used by both client and server.

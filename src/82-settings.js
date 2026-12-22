@@ -1,7 +1,7 @@
 /* =====================================================================
    SETTINGS + SELF-CONTAINED BACKGROUND MUSIC
    ===================================================================== */
-const GAME_SETTINGS_KEY = 'pastel-nuketown-settings-v1';
+const GAME_SETTINGS_KEY = 'pastel-ito-settings-v1';
 const GAME_SETTINGS = {
   sensitivity: 40,
   graphicsQuality: 'auto',

@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — physics: cylinder-vs-AABB movement + hitscan
+   PASTEL ITO — physics: cylinder-vs-AABB movement + hitscan
    The map is only ~110 boxes, so brute force with an early reject beats
    a broadphase we'd have to debug. Measured well under a millisecond.
    ===================================================================== */

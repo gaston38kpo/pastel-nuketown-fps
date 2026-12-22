@@ -1,10 +1,10 @@
 /* =====================================================================
-   PASTEL NUKETOWN — core: palette, math, geometry builder, sky, lights
+   PASTEL ITO — core: palette, math, geometry builder, sky, lights
    ===================================================================== */
 'use strict';
 
-const MAP = globalThis.NUKETOWN_MAP;
-const AI  = globalThis.NUKETOWN_AI;
+const MAP = globalThis.PASTEL_ITO_MAP;
+const AI  = globalThis.PASTEL_ITO_AI;
 
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');

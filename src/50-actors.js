@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — characters: chunky cartoon bots, animated by hand
+   PASTEL ITO — characters: chunky cartoon bots, animated by hand
    No skeletons, no clips: a few pivots driven by speed / aim / state.
    ===================================================================== */
 

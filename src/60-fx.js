@@ -1,5 +1,5 @@
 /* =====================================================================
-   PASTEL NUKETOWN — FX (confetti, sparkles, tracers, floaters) + audio
+   PASTEL ITO — FX (confetti, sparkles, tracers, floaters) + audio
    ===================================================================== */
 
 const FX = {
