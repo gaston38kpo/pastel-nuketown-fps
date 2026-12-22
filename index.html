@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>粉彩核爆镇 — 个人竞技</title>
+<title>Pastel Nuketown — Todos contra todos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🫧%3C/text%3E%3C/svg%3E">
 <style>
 :root{
@@ -338,21 +338,21 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 
 <div id="hud" class="hide">
   <div id="top">
-    <div class="box panel"><div class="k">得分</div><div class="v" id="tScore">0</div></div>
-    <div class="box panel"><div class="k">领先者</div><div class="v lead" id="tLead">—</div></div>
-    <div class="box panel"><div class="k">获胜目标</div><div class="v" id="tGoal">25</div></div>
+    <div class="box panel"><div class="k">Puntuación</div><div class="v" id="tScore">0</div></div>
+    <div class="box panel"><div class="k">Líder</div><div class="v lead" id="tLead">—</div></div>
+    <div class="box panel"><div class="k">Objetivo de victoria</div><div class="v" id="tGoal">25</div></div>
   </div>
 
   <div id="feed"></div>
   <div id="floaters"></div>
 
   <div id="vitals" class="panel">
-    <div class="lbl">生命值</div>
+    <div class="lbl">Salud</div>
     <div id="hpwrap"><div id="hpbar"></div><div id="hpnum">100</div></div>
   </div>
 
   <div id="ammo" class="panel">
-    <div id="wname">泡泡冲锋枪</div>
+    <div id="wname">Subfusil de burbujas</div>
     <div id="acount">30<small>/90</small></div>
     <div id="reloading"></div>
     <div id="wslots"><div class="on">1</div><div>2</div><div>3</div></div>
@@ -361,8 +361,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   <div id="hint"></div>
 
   <div id="board" class="panel">
-    <h3>个人竞技</h3>
-    <table><thead><tr><th>玩家</th><th>击杀</th><th>阵亡</th><th>连杀</th></tr></thead>
+    <h3>Todos contra todos</h3>
+    <table><thead><tr><th>Jugador</th><th>Bajas</th><th>Muertes</th><th>Racha</th></tr></thead>
     <tbody id="boardBody"></tbody></table>
   </div>
 </div>
@@ -371,134 +371,134 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 <div id="hitmark"><span style="transform:rotate(45deg)"></span><span style="transform:rotate(-45deg)"></span></div>
 
 <div class="screen" id="title">
-  <h1>粉彩<em>核爆镇</em></h1>
-  <div class="sub">个人竞技</div>
+  <h1>Pastel <em>Nuketown</em></h1>
+  <div class="sub">Todos contra todos</div>
   <div id="menu">
     <label class="identity setup-only" for="playerName">
-      <span>玩家昵称</span>
-      <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="玩家">
+      <span>Nombre de jugador</span>
+      <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="Jugador">
     </label>
     <div class="menu-actions">
-      <button class="menu-btn" id="play">单人游戏</button>
-      <button class="menu-btn alt setup-only" id="hostGame">创建房间</button>
-      <button class="menu-btn alt setup-only" id="joinGame">加入房间</button>
-      <button class="menu-btn quit-btn pause-only" id="quitGame">退出到主菜单</button>
+      <button class="menu-btn" id="play">Partida individual</button>
+      <button class="menu-btn alt setup-only" id="hostGame">Crear sala</button>
+      <button class="menu-btn alt setup-only" id="joinGame">Unirse a sala</button>
+      <button class="menu-btn quit-btn pause-only" id="quitGame">Salir al menú principal</button>
     </div>
     <div class="rooms setup-only">
       <div class="rooms-head">
-        <span>可加入的房间</span>
-        <button class="mini-btn" id="refreshRooms">刷新</button>
+        <span>Salas disponibles</span>
+        <button class="mini-btn" id="refreshRooms">Actualizar</button>
       </div>
-      <ul id="roomList"><li class="rooms-empty">正在查找房间…</li></ul>
+      <ul id="roomList"><li class="rooms-empty">Buscando salas…</li></ul>
     </div>
-    <div id="menuNote">选择一种玩法，或从下方公开房间列表快速加入。</div>
+    <div id="menuNote">Elige un modo o únete rápido desde la lista de salas públicas.</div>
   </div>
   <div id="createRoomPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="createRoomTitle" hidden>
     <div class="settings-head">
-      <div><small>多人对战</small><h2 id="createRoomTitle">创建房间</h2></div>
-      <button class="mini-btn" id="createRoomCancel">取消</button>
+      <div><small>Multijugador</small><h2 id="createRoomTitle">Crear sala</h2></div>
+      <button class="mini-btn" id="createRoomCancel">Cancelar</button>
     </div>
     <div class="room-create">
       <label class="room-field" for="createRoomName">
-        <span>房间名称</span>
-        <input id="createRoomName" maxlength="32" autocomplete="off" value="欢乐对战房">
+        <span>Nombre de la sala</span>
+        <input id="createRoomName" maxlength="32" autocomplete="off" value="Sala de fiesta">
       </label>
       <label class="room-field" for="createRoomPassword">
-        <span>房间密码 <small>选填</small></span>
-        <input id="createRoomPassword" type="password" maxlength="32" autocomplete="new-password" placeholder="不设置则无需密码">
+        <span>Contraseña de la sala <small>opcional</small></span>
+        <input id="createRoomPassword" type="password" maxlength="32" autocomplete="new-password" placeholder="Déjala vacía para no usar contraseña">
       </label>
       <label class="room-field compact" for="createBotCount">
-        <span>机器人数</span>
-        <select id="createBotCount"><option value="0" selected>0（纯真人）</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        <span>Cantidad de bots</span>
+        <select id="createBotCount"><option value="0" selected>0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
       </label>
     </div>
     <label class="listed" for="roomPublic">
       <input type="checkbox" id="roomPublic" checked>
-      <span>在房间列表中公开我的房间</span>
+      <span>Mostrar mi sala en la lista pública</span>
     </label>
     <div class="create-room-actions">
-      <button class="menu-btn alt" id="createRoomConfirm">确认创建</button>
+      <button class="menu-btn alt" id="createRoomConfirm">Crear sala</button>
     </div>
   </div>
   <div id="joinRoomPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="joinRoomTitle" hidden>
     <div class="settings-head">
-      <div><small>多人对战</small><h2 id="joinRoomTitle">加入房间</h2></div>
-      <button class="mini-btn" id="joinRoomCancel">取消</button>
+      <div><small>Multijugador</small><h2 id="joinRoomTitle">Unirse a sala</h2></div>
+      <button class="mini-btn" id="joinRoomCancel">Cancelar</button>
     </div>
     <div class="room-create join-room-fields">
       <label class="room-field" for="roomCode">
-        <span>房间代码</span>
-        <input id="roomCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="输入六位房间代码">
+        <span>Código de sala</span>
+        <input id="roomCode" maxlength="6" autocomplete="off" spellcheck="false" placeholder="Ingresa el código de 6 caracteres">
       </label>
       <label class="room-field" for="joinPassword">
-        <span>房间密码 <small>如有</small></span>
-        <input id="joinPassword" type="password" maxlength="32" autocomplete="current-password" placeholder="公开房间通常无需密码">
+        <span>Contraseña de la sala <small>si la tiene</small></span>
+        <input id="joinPassword" type="password" maxlength="32" autocomplete="current-password" placeholder="Las salas públicas suelen no tener contraseña">
       </label>
     </div>
-    <div class="create-room-actions"><button class="menu-btn alt" id="joinRoomConfirm">确认加入</button></div>
+    <div class="create-room-actions"><button class="menu-btn alt" id="joinRoomConfirm">Unirse</button></div>
   </div>
   <div id="lobby" class="panel" hidden>
     <div class="lobby-head">
-      <div class="lobby-name"><small>房间</small><span id="lobbyName">欢乐对战房</span><i id="lobbyLock"></i></div>
-      <div><small>房间代码</small><strong id="lobbyCode">······</strong></div>
-      <button class="mini-btn" id="copyRoom">复制邀请链接</button>
+      <div class="lobby-name"><small>Sala</small><span id="lobbyName">Sala de fiesta</span><i id="lobbyLock"></i></div>
+      <div><small>Código de sala</small><strong id="lobbyCode">······</strong></div>
+      <button class="mini-btn" id="copyRoom">Copiar enlace de invitación</button>
     </div>
-    <div class="roster-title"><span>玩家列表</span><b id="rosterCount">1 / 4</b></div>
+    <div class="roster-title"><span>Lista de jugadores</span><b id="rosterCount">1 / 4</b></div>
     <ul id="roster"></ul>
     <div class="lobby-config">
-      <label for="lobbyBotCount"><span>机器人数</span><small id="lobbyBotHint">房主可在开局前调整</small></label>
-      <select id="lobbyBotCount"><option value="0">0（纯真人）</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
-      <b id="lobbyCombatants">共 1 名参战者</b>
+      <label for="lobbyBotCount"><span>Cantidad de bots</span><small id="lobbyBotHint">El anfitrión puede ajustarlo antes de iniciar</small></label>
+      <select id="lobbyBotCount"><option value="0">0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      <b id="lobbyCombatants">1 participante en total</b>
     </div>
     <div class="lobby-actions">
-      <button class="menu-btn" id="netStart">开始比赛</button>
-      <button class="mini-btn" id="netLeave">离开房间</button>
+      <button class="menu-btn" id="netStart">Iniciar partida</button>
+      <button class="mini-btn" id="netLeave">Salir de la sala</button>
     </div>
   </div>
   <div id="netStatus" role="status" aria-live="polite"></div>
-  <button class="mini-btn settings-open" id="settingsOpen">游戏设置</button>
+  <button class="mini-btn settings-open" id="settingsOpen">Ajustes del juego</button>
   <div id="settingsPanel" class="panel" hidden>
     <div class="settings-head">
-      <div><small>个性化体验</small><h2>游戏设置</h2></div>
-      <button class="mini-btn" id="settingsClose">完成</button>
+      <div><small>Personaliza tu experiencia</small><h2>Ajustes del juego</h2></div>
+      <button class="mini-btn" id="settingsClose">Listo</button>
     </div>
     <label class="setting-row" for="settingSensitivity">
-      <span><b>鼠标灵敏度</b><small>数值越高，转向速度越快</small></span>
+      <span><b>Sensibilidad del ratón</b><small>Cuanto más alto, más rápido giras la cámara</small></span>
       <output id="settingSensitivityValue">40%</output>
       <input id="settingSensitivity" type="range" min="10" max="100" step="1" value="40">
     </label>
     <label class="setting-toggle" for="settingMusicEnabled">
-      <span><b>背景音乐</b><small>播放轻快的粉彩战场主题音乐</small></span>
+      <span><b>Música de fondo</b><small>Reproduce música alegre del campo de batalla pastel</small></span>
       <input id="settingMusicEnabled" type="checkbox" checked>
     </label>
     <label class="setting-row" for="settingMusicVolume">
-      <span><b>音乐音量</b><small>仅调整背景音乐，不影响战斗音效</small></span>
+      <span><b>Volumen de la música</b><small>Solo afecta la música, no los efectos de combate</small></span>
       <output id="settingMusicVolumeValue">28%</output>
       <input id="settingMusicVolume" type="range" min="0" max="100" step="1" value="28">
     </label>
   </div>
   <div class="keys">
-    <span><b>WASD</b> 移动</span><span><b>SHIFT</b> 冲刺</span><span><b>空格</b> 跳跃</span>
-    <span><b>鼠标</b> 瞄准</span><span><b>左键</b> 射击</span><span><b>R</b> 换弹</span>
-    <span><b>1 2 3</b> 切换武器</span><span><b>TAB</b> 查看战绩</span><span><b>ESC</b> 暂停</span>
+    <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span>
+    <span><b>Ratón</b> Apuntar</span><span><b>Clic izq.</b> Disparar</span><span><b>R</b> Recargar</span>
+    <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
 </div>
 
 <div class="screen off" id="dead">
-  <div class="big">你已倒下！</div>
+  <div class="big">¡Has caído!</div>
   <div class="by" id="deadBy"></div>
   <div class="cd" id="deadCd">3</div>
 </div>
 
 <div class="screen off" id="over">
-  <div class="big" id="overBig">比赛结束</div>
+  <div class="big" id="overBig">Fin de la partida</div>
   <div class="rank" id="overRank"></div>
-  <button id="again" style="margin-top:28px;pointer-events:auto;cursor:pointer;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:.08em;color:var(--ink);padding:13px 42px 15px;border:3px solid var(--ink);border-radius:20px;background:linear-gradient(180deg,#d9f7e6,#b8f2d8);box-shadow:0 6px 0 var(--ink)">再来一局</button>
-  <button class="mini-btn" id="overLobby" hidden>返回房间大厅</button>
-  <button class="mini-btn" id="overQuit">返回主菜单</button>
+  <button id="again" style="margin-top:28px;pointer-events:auto;cursor:pointer;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:.08em;color:var(--ink);padding:13px 42px 15px;border:3px solid var(--ink);border-radius:20px;background:linear-gradient(180deg,#d9f7e6,#b8f2d8);  box-shadow:0 6px 0 var(--ink)">Jugar otra vez</button>
+    <button class="mini-btn" id="overLobby" hidden>Volver a la sala</button>
+    <button class="mini-btn" id="overQuit">Volver al menú principal</button>
 </div>
 
-<div id="loading"><div class="lt">正在布置粉彩战场</div><div class="bar"><i id="lbar"></i></div></div>
+<div id="loading"><div class="lt">Preparando el campo de batalla pastel</div><div class="bar"><i id="lbar"></i></div></div>
 <div id="fatal" class="panel"></div>
 <script>/* ===== bundled three.js ===== */
 /**
@@ -2238,10 +2238,10 @@ function fatal(msg) {
   const el = document.getElementById('fatal');
   if (!el) return;
   el.style.display = 'block';
-  el.textContent = '游戏发生错误\n\n' + msg;
+  el.textContent = 'Se produjo un error en el juego\n\n' + msg;
   const l = document.getElementById('loading'); if (l) l.classList.add('off');
 }
-window.addEventListener('error', e => fatal((e.message || '未知错误') + '\n' + (e.filename || '') + ':' + (e.lineno || '')));
+window.addEventListener('error', e => fatal((e.message || 'Error desconocido') + '\n' + (e.filename || '') + ':' + (e.lineno || '')));
 
 /* ---------- math ---------- */
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -2317,17 +2317,17 @@ const PAL = {
 
 /* bot jersey colours — all pastel, all clearly separable at distance */
 const BOT_COLORS = [
-  { body: 0xffb7c5, trim: 0xff8fa8, name: '泡泡糖' },
-  { body: 0xa8dcf0, trim: 0x7cc6e6, name: '晴空' },
-  { body: 0xb8f2d8, trim: 0x86e0bb, name: '冰沙' },
-  { body: 0xd4c5f9, trim: 0xb49ff0, name: '丁香' },
-  { body: 0xffefa8, trim: 0xf7dc78, name: '奶油' },
-  { body: 0xffd3b6, trim: 0xffb894, name: '蜜桃' },
-  { body: 0xc9f0f7, trim: 0x99dee9, name: '霜花' },
-  { body: 0xf7c5e0, trim: 0xe89ec9, name: '太妃糖' },
-  { body: 0xdff2b8, trim: 0xbfe08a, name: '开心果' }
+  { body: 0xffb7c5, trim: 0xff8fa8, name: 'Chicle' },
+  { body: 0xa8dcf0, trim: 0x7cc6e6, name: 'Cielo despejado' },
+  { body: 0xb8f2d8, trim: 0x86e0bb, name: 'Granizado' },
+  { body: 0xd4c5f9, trim: 0xb49ff0, name: 'Lila' },
+  { body: 0xffefa8, trim: 0xf7dc78, name: 'Crema' },
+  { body: 0xffd3b6, trim: 0xffb894, name: 'Melocotón' },
+  { body: 0xc9f0f7, trim: 0x99dee9, name: 'Escarcha' },
+  { body: 0xf7c5e0, trim: 0xe89ec9, name: 'Toffee' },
+  { body: 0xdff2b8, trim: 0xbfe08a, name: 'Pistacho' }
 ];
-const PLAYER_COLOR = { body: 0xfff8f0, trim: 0xffc9d6, name: '你' };
+const PLAYER_COLOR = { body: 0xfff8f0, trim: 0xffc9d6, name: 'Tú' };
 
 /* ---------------------------------------------------------------------
    YAW CONVENTIONS — these differ on purpose, so convert at the border.
@@ -3704,7 +3704,7 @@ function pickSpawn(actors, selfId) {
 
 const WEAPONS = [
   {
-    id: 'smg', name: '泡泡冲锋枪', icon: '🫧',
+    id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
     mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
     spread: 0.021, spreadMove: 0.030, pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
@@ -3712,7 +3712,7 @@ const WEAPONS = [
     flash: 0xffd9e8, tracer: 0xffb7c5
   },
   {
-    id: 'shotgun', name: '棉花糖霰弹枪', icon: '🍡',
+    id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
     mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
     spread: 0.075, spreadMove: 0.088, pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
@@ -3720,7 +3720,7 @@ const WEAPONS = [
     flash: 0xffd8b0, tracer: 0xffc79a
   },
   {
-    id: 'rifle', name: '棒棒糖步枪', icon: '🍭',
+    id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
     mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
     spread: 0.004, spreadMove: 0.030, pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,
@@ -4795,9 +4795,9 @@ function setupMatch() {
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
-    : { id: null, name: '你', colors: PLAYER_COLOR };
+    : { id: null, name: 'Tú', colors: PLAYER_COLOR };
   const player = makeActor({
-    name: localInfo.name || '你',
+    name: localInfo.name || 'Tú',
     isPlayer: true,
     isHuman: true,
     controller: 'local',
@@ -5036,7 +5036,7 @@ function killActor(target, from) {
     if (from.isPlayer) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
-      if (from.streak >= 3) showHint('连续击杀 ' + from.streak + ' 人！');
+      if (from.streak >= 3) showHint('¡Racha de ' + from.streak + ' bajas!');
     }
   }
   addKillFeed(from, target);
@@ -5405,11 +5405,11 @@ function startMatch() {
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
   vmSetWeapon('smg', true);
-  document.getElementById('play').textContent = '单人游戏';
+  document.getElementById('play').textContent = 'Partida individual';
   const again = document.getElementById('again');
   again.disabled = false;
-  again.textContent = '再来一局';
-  showHint('率先完成 ' + CFG.killsToWin + ' 次击杀即可获胜');
+  again.textContent = 'Jugar otra vez';
+  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas');
   requestLock();
 }
 </script>
@@ -5474,9 +5474,9 @@ function netMemberWithColor(member, i) {
 }
 
 function netLocalPlayerInfo() {
-  if (!netIsMultiplayer()) return { id: null, name: '你', colors: PLAYER_COLOR };
+  if (!netIsMultiplayer()) return { id: null, name: 'Tú', colors: PLAYER_COLOR };
   const i = Math.max(0, NET.members.findIndex(m => m.id === NET.id));
-  const m = NET.members[i] || { id: NET.id, name: '玩家' };
+  const m = NET.members[i] || { id: NET.id, name: 'Jugador' };
   return { id: NET.id, name: m.name, colors: netColorForIndex(i) };
 }
 
@@ -5551,7 +5551,7 @@ function netRenderRooms(rooms, message) {
   if (!rooms || !rooms.length) {
     const empty = document.createElement('li');
     empty.className = 'rooms-empty';
-    empty.textContent = message || '暂时没有可加入的房间，创建一个吧。';
+    empty.textContent = message || 'No hay salas disponibles por ahora. ¡Crea una!';
     list.appendChild(empty);
     return;
   }
@@ -5568,22 +5568,22 @@ function netRenderRooms(rooms, message) {
     const roomName = document.createElement('span');
     roomName.textContent = (room.locked ? '🔒 ' : '') + room.name;
     const host = document.createElement('small');
-    host.textContent = '房主：' + room.host;
+    host.textContent = 'Anfitrión: ' + room.host;
     summary.append(roomName, host);
     li.appendChild(summary);
 
     const seats = document.createElement('b');
-    seats.textContent = room.players + '/' + room.max + ' 真人 · ' + room.bots + ' 机器人';
+    seats.textContent = room.players + '/' + room.max + ' humanos · ' + room.bots + ' bots';
     li.appendChild(seats);
 
     const join = document.createElement('button');
     join.className = 'mini-btn';
     join.type = 'button';
-    join.textContent = '加入';
+    join.textContent = 'Unirse';
     join.addEventListener('click', () => {
       const password = document.getElementById('joinPassword');
       if (room.locked && password && !password.value) {
-        netStatus('该房间需要密码，请输入后再加入。', 'error');
+        netStatus('Esta sala requiere contraseña. Ingrésala para unirte.', 'error');
         netOpenJoinPanel(room.code);
         password.focus();
         return;
@@ -5602,7 +5602,7 @@ function netRefreshRooms(manual) {
 
   const url = netRoomsURL();
   if (!url) {
-    netRenderRooms(null, '联机服务器地址无效。');
+    netRenderRooms(null, 'La dirección del servidor multijugador no es válida.');
     return;
   }
 
@@ -5620,7 +5620,7 @@ function netRefreshRooms(manual) {
     })
     .catch(() => {
       if (netRoomsPanelOpen())
-        netRenderRooms(null, '暂时无法连接房间服务器。');
+        netRenderRooms(null, 'No se puede conectar al servidor de salas por ahora.');
     })
     .then(() => {
       if (bail) clearTimeout(bail);
@@ -5631,7 +5631,7 @@ function netRefreshRooms(manual) {
 function netSend(msg, lossy) {
   if (!netSocketOpen()) return false;
   if (NET.socket.bufferedAmount > 1024 * 1024) {
-    netStatus('网络延迟过高，正在断开连接。', 'error');
+    netStatus('La latencia de red es demasiado alta; desconectando.', 'error');
     try { NET.socket.close(1013, 'client backpressure'); } catch (e) {}
     return false;
   }
@@ -5678,32 +5678,32 @@ function netStatus(text, kind) {
 
 function netErrorText(code) {
   const messages = {
-    'invalid-name': '请输入有效的玩家昵称。',
-    'server-full': '房间服务器已满，请稍后再试。',
-    'room-code-exhausted': '暂时无法创建房间，请重试。',
-    'room-not-found': '未找到这个房间，请检查房间代码。',
-    'match-started': '该房间的比赛已经开始。',
-    'room-full': '该房间人数已满。',
-    'invalid-input': '操作数据无效，请重新连接。',
-    'already-in-room': '请先离开当前房间，再加入其他房间。',
-    'guest-only': '只有加入房间的玩家可以发送操作。',
-    'host-only': '只有房主可以执行此操作。',
-    'already-started': '比赛已经开始。',
-    'invalid-snapshot': '比赛同步数据无效。',
-    'invalid-event': '比赛事件数据无效。',
-    'unknown-type': '收到无法识别的联机消息。',
-    'rate-limit': '操作过于频繁，连接已断开。',
-    'invalid-message': '联机消息无效。',
-    'invalid-shape': '联机数据格式无效。',
-    'version': '游戏版本不一致，请刷新页面后重试。',
-    'not-in-room': '请先创建或加入一个房间。',
-    'invalid-room-config': '房间名称、密码或机器人设置无效。',
-    'wrong-password': '房间密码错误。',
-    'invalid-bot-count': '机器人数超出当前房间可用范围。',
-    'config-locked': '比赛进行中不能修改房间设置。',
-    'not-enough-players': '至少需要两名参战者，请邀请玩家或添加机器人。'
+    'invalid-name': 'Ingresa un nombre de jugador válido.',
+    'server-full': 'El servidor de salas está lleno. Inténtalo más tarde.',
+    'room-code-exhausted': 'No se puede crear una sala en este momento. Inténtalo de nuevo.',
+    'room-not-found': 'No se encontró esa sala. Revisa el código.',
+    'match-started': 'La partida de esa sala ya comenzó.',
+    'room-full': 'La sala está llena.',
+    'invalid-input': 'Datos de acción no válidos. Vuelve a conectar.',
+    'already-in-room': 'Sal de la sala actual antes de unirte a otra.',
+    'guest-only': 'Solo los jugadores unidos a la sala pueden enviar acciones.',
+    'host-only': 'Solo el anfitrión puede hacer esto.',
+    'already-started': 'La partida ya comenzó.',
+    'invalid-snapshot': 'Datos de sincronización de la partida no válidos.',
+    'invalid-event': 'Datos de eventos de la partida no válidos.',
+    'unknown-type': 'Se recibió un mensaje multijugador desconocido.',
+    'rate-limit': 'Demasiadas acciones seguidas; conexión cerrada.',
+    'invalid-message': 'Mensaje multijugador no válido.',
+    'invalid-shape': 'Formato de datos multijugador no válido.',
+    'version': 'La versión del juego no coincide. Recarga la página e inténtalo de nuevo.',
+    'not-in-room': 'Primero crea o únete a una sala.',
+    'invalid-room-config': 'El nombre, la contraseña o los bots de la sala no son válidos.',
+    'wrong-password': 'Contraseña de sala incorrecta.',
+    'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
+    'config-locked': 'No puedes cambiar la configuración durante la partida.',
+    'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
   };
-  return messages[code] || '联机服务出现错误，请稍后重试。';
+  return messages[code] || 'Ocurrió un error en el servicio multijugador. Inténtalo más tarde.';
 }
 
 function netRecoverVersionMismatch(message) {
@@ -5713,21 +5713,21 @@ function netRecoverVersionMismatch(message) {
   try { lastReload = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
   if (now - lastReload < 15000) {
     const expected = Number.isSafeInteger(message && message.expected)
-      ? '（服务端协议 ' + message.expected + '，当前页面协议 ' + NETP.VERSION + '）'
+      ? ' (protocolo del servidor ' + message.expected + ', protocolo de esta página ' + NETP.VERSION + ')'
       : '';
-    netStatus('页面与联机服务仍未同步' + expected + '，请稍后再试。', 'error');
+    netStatus('La página y el servicio multijugador siguen desincronizados' + expected + '. Inténtalo más tarde.', 'error');
     return;
   }
   try { sessionStorage.setItem(key, String(now)); } catch (e) {}
-  netStatus('检测到联机版本已更新，正在自动刷新页面…');
+  netStatus('Se detectó una actualización del modo multijugador. Recargando la página…');
   setTimeout(() => location.reload(), 600);
 }
 
 function netRenderRoomConfig() {
   const name = document.getElementById('lobbyName');
-  if (name) name.textContent = NET.config.name || '联机房间';
+  if (name) name.textContent = NET.config.name || 'Sala multijugador';
   const lock = document.getElementById('lobbyLock');
-  if (lock) lock.textContent = NET.config.locked ? '🔒 需要密码' : '公开加入';
+  if (lock) lock.textContent = NET.config.locked ? '🔒 Con contraseña' : 'Abierta a todos';
   const bots = document.getElementById('lobbyBotCount');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
@@ -5736,9 +5736,9 @@ function netRenderRoomConfig() {
     bots.disabled = !netIsHost() || NET.phase !== 'lobby';
   }
   const hint = document.getElementById('lobbyBotHint');
-  if (hint) hint.textContent = netIsHost() ? '房主可在开局前调整' : '仅房主可以调整';
+  if (hint) hint.textContent = netIsHost() ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
-  if (total) total.textContent = '共 ' + (NET.members.length + NET.config.bots) + ' 名参战者';
+  if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
 }
 
 function netShowLobby() {
@@ -5781,14 +5781,14 @@ function netShowMainMenu(message) {
   const overLobby = document.getElementById('overLobby');
   if (overLobby) overLobby.hidden = true;
   const play = document.getElementById('play');
-  if (play) { play.textContent = '单人游戏'; play.disabled = false; }
+  if (play) { play.textContent = 'Partida individual'; play.disabled = false; }
   const host = document.getElementById('hostGame');
   const join = document.getElementById('joinGame');
   if (host) host.disabled = false;
   if (join) join.disabled = false;
   const note = document.getElementById('menuNote');
   if (note) note.textContent = message ||
-    '选择一种玩法，或从下方公开房间列表快速加入。';
+    'Elige un modo o únete rápido desde la lista de salas públicas.';
   netRefreshRooms(true);
 }
 
@@ -5802,7 +5802,7 @@ function netSetPauseMenu(paused) {
   if (lobby) lobby.hidden = true;
   const note = document.getElementById('menuNote');
   if (note && paused)
-    note.textContent = netIsMultiplayer() ? '菜单打开期间，联机房间仍会继续运行。' : '游戏已暂停。';
+    note.textContent = netIsMultiplayer() ? 'La sala multijugador sigue activa mientras el menú está abierto.' : 'El juego está en pausa.';
 }
 
 function netRenderMembers() {
@@ -5816,10 +5816,10 @@ function netRenderMembers() {
     sw.style.background = '#' + netColorForIndex(i).body.toString(16).padStart(6, '0');
     li.appendChild(sw);
     const name = document.createElement('span');
-    name.textContent = member.name + (member.id === NET.id ? '（你）' : '');
+    name.textContent = member.name + (member.id === NET.id ? ' (tú)' : '');
     li.appendChild(name);
     const role = document.createElement('b');
-    role.textContent = member.role === 'host' ? '房主' : '已准备';
+    role.textContent = member.role === 'host' ? 'Anfitrión' : 'Listo';
     li.appendChild(role);
     list.appendChild(li);
   }
@@ -5860,7 +5860,7 @@ function netResetTransport() {
 
 function netConnect(kind, requestedRoom) {
   if (!NETP || typeof WebSocket !== 'function') {
-    netStatus('当前浏览器不支持多人联机。', 'error');
+    netStatus('Este navegador no admite multijugador.', 'error');
     return;
   }
   const nameEl = document.getElementById('playerName');
@@ -5869,7 +5869,7 @@ function netConnect(kind, requestedRoom) {
   try { localStorage.setItem('pastel-nuketown-name', name); } catch (e) {}
   const room = NETP.normalizeRoomCode(requestedRoom || '');
   if (kind === 'join' && room.length !== 6) {
-    netStatus('请输入六位房间代码。', 'error');
+    netStatus('Ingresa el código de sala de 6 caracteres.', 'error');
     return;
   }
 
@@ -5880,14 +5880,14 @@ function netConnect(kind, requestedRoom) {
     listed: !!document.getElementById('roomPublic').checked
   }) : null;
   if (createOptions && !createOptions.ok) {
-    netStatus('请检查房间名称、密码和机器人设置。', 'error');
+    netStatus('Revisa el nombre, la contraseña y los bots de la sala.', 'error');
     return;
   }
   const joinPassword = NETP.sanitizeRoomPassword(
     (document.getElementById('joinPassword') || {}).value || ''
   );
   if (!joinPassword.ok) {
-    netStatus('房间密码过长或格式无效。', 'error');
+    netStatus('La contraseña de la sala es demasiado larga o no es válida.', 'error');
     return;
   }
 
@@ -5903,7 +5903,7 @@ function netConnect(kind, requestedRoom) {
     password: createOptions ? createOptions.value.password : joinPassword.value,
     bots: createOptions ? createOptions.value.bots : 0
   };
-  netStatus(kind === 'create' ? '正在创建房间…' : '正在查找房间 ' + room + '…');
+  netStatus(kind === 'create' ? 'Creando sala…' : 'Buscando sala ' + room + '…');
   const hostBtn = document.getElementById('hostGame');
   const joinBtn = document.getElementById('joinGame');
   const playBtn = document.getElementById('play');
@@ -5919,7 +5919,7 @@ function netConnect(kind, requestedRoom) {
   if (!socketURL) {
     netResetTransport();
     netShowMainMenu();
-    netStatus('联机服务器地址无效。', 'error');
+    netStatus('La dirección del servidor multijugador no es válida.', 'error');
     return;
   }
 
@@ -5928,7 +5928,7 @@ function netConnect(kind, requestedRoom) {
   catch (e) {
     netResetTransport();
     netShowMainMenu();
-    netStatus('无法连接联机服务器。', 'error');
+    netStatus('No se pudo conectar al servidor multijugador.', 'error');
     return;
   }
   NET.socket = ws;
@@ -5950,7 +5950,7 @@ function netConnect(kind, requestedRoom) {
   ws.addEventListener('message', e => netHandleWire(e.data));
   ws.addEventListener('error', () => {
     if (NET.socket === ws && NET.phase === 'connecting') {
-      netStatus('无法访问联机服务器。', 'error');
+      netStatus('No se puede acceder al servidor multijugador.', 'error');
       try { ws.close(); } catch (e) {}
     }
   });
@@ -5961,11 +5961,11 @@ function netConnect(kind, requestedRoom) {
     NET.socket = null;
     if (!manual) {
       if (wasPlaying) {
-        netEndSession('连接已中断，请返回菜单重新连接。');
+        netEndSession('Se perdió la conexión. Vuelve al menú y reconéctate.');
       } else {
         NET.mode = 'solo'; NET.phase = 'idle';
-        netShowMainMenu('连接已关闭，请确认游戏服务器正在运行。');
-        netStatus('连接已关闭。', 'error');
+        netShowMainMenu('La conexión se cerró. Verifica que el servidor del juego esté funcionando.');
+        netStatus('La conexión está cerrada.', 'error');
       }
     }
     if (hostBtn) hostBtn.disabled = false;
@@ -5976,7 +5976,7 @@ function netConnect(kind, requestedRoom) {
   });
   NET.connectTimer = setTimeout(() => {
     if (NET.phase !== 'connecting') return;
-    netStatus('联机服务器响应超时。', 'error');
+    netStatus('El servidor multijugador no respondió a tiempo.', 'error');
     try { ws.close(); } catch (e) {}
   }, 9000);
 }
@@ -6022,8 +6022,8 @@ function netHandleWire(raw) {
        subsequent `start` looks like it skipped ahead and gets ignored. */
     NET.round = Number.isSafeInteger(msg.round) && msg.round >= 0 ? msg.round : 0;
     netShowLobby();
-    netStatus(netIsHost() ? '房间已创建，分享代码后即可开始比赛。'
-      : '已加入房间，正在等待房主开始比赛。');
+    netStatus(netIsHost() ? 'Sala creada. Comparte el código para iniciar la partida.'
+      : 'Te uniste a la sala. Esperando a que el anfitrión inicie la partida.');
     return;
   }
   if (msg.t === 'members') {
@@ -6089,7 +6089,7 @@ function netHandleWire(raw) {
     return;
   }
   if (msg.t === 'room-closed') {
-    netEndSession('房主已关闭房间。');
+    netEndSession('El anfitrión cerró la sala.');
     return;
   }
   if (msg.t === 'error') {
@@ -6112,7 +6112,7 @@ function netHandleWire(raw) {
       if (start) start.disabled = NET.phase !== 'lobby';
       if (again && G.over && netIsHost()) {
         again.disabled = false;
-        again.textContent = '开始下一局';
+        again.textContent = 'Iniciar siguiente ronda';
       }
       netRenderRoomConfig();
       netStatus(errorText, 'error');
@@ -6124,7 +6124,7 @@ function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
   if (NET.members.length + NET.config.bots < 2) {
-    netStatus('至少需要两名参战者，请邀请玩家或添加机器人。', 'error');
+    netStatus('Se necesitan al menos dos participantes; invita a un jugador o agrega bots.', 'error');
     return;
   }
   NET.starting = true;
@@ -6133,17 +6133,17 @@ function netHostStart() {
   if (start) start.disabled = true;
   if (again && G.over) {
     again.disabled = true;
-    again.textContent = '正在开始…';
+    again.textContent = 'Iniciando…';
   }
-  netStatus('正在开始比赛…');
+  netStatus('Iniciando partida…');
   if (!netSend({ t: 'start', v: NETP.VERSION })) {
     NET.starting = false;
     if (start) start.disabled = false;
     if (again && G.over) {
       again.disabled = false;
-      again.textContent = '开始下一局';
+      again.textContent = 'Iniciar siguiente ronda';
     }
-    netStatus('比赛启动失败，请重试。', 'error');
+    netStatus('No se pudo iniciar la partida. Inténtalo de nuevo.', 'error');
   }
 }
 
@@ -6176,12 +6176,12 @@ function netBeginMatch() {
        cannot reliably start here. Leave a one-click deploy card. The host
        keeps simulating with neutral input while its card is open. */
     setPaused(true);
-    document.getElementById('play').textContent = '进入战场';
+    document.getElementById('play').textContent = 'Entrar en combate';
     const note = document.getElementById('menuNote');
-    if (note) note.textContent = '比赛已经开始，点击进入战场。';
+    if (note) note.textContent = 'La partida comenzó. Haz clic para entrar en combate.';
   }
   netStatus('');
-  showHint(netIsHost() ? '你是本房间房主' : '已连接到房间 ' + NET.room);
+  showHint(netIsHost() ? 'Eres el anfitrión de esta sala' : 'Conectado a la sala ' + NET.room);
 }
 
 function netLeaveLobby() {
@@ -6204,7 +6204,7 @@ function netReturnToLobby() {
   G.paused = false;
   G.winner = null;
   netShowLobby();
-  netStatus(netIsHost() ? '可调整机器人数，准备好后开始下一局。' : '正在等待房主开始下一局。');
+  netStatus(netIsHost() ? 'Puedes ajustar los bots; inicia la siguiente ronda cuando estés listo.' : 'Esperando a que el anfitrión inicie la siguiente ronda.');
 }
 
 function netEndSession(message) {
@@ -6656,7 +6656,7 @@ function netApplyEvent(e) {
     if (e.from === NET.id && target) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
-      if (e.streak >= 3) showHint('连续击杀 ' + e.streak + ' 人！');
+      if (e.streak >= 3) showHint('¡Racha de ' + e.streak + ' bajas!');
     }
     if (e.target === NET.id) NET.lastKillerId = e.from;
   } else if (e.kind === 'respawn') {
@@ -6672,14 +6672,14 @@ function initNetworkUI() {
   if (name) {
     let saved = '';
     try { saved = localStorage.getItem('pastel-nuketown-name') || ''; } catch (e) {}
-    name.value = NETP.cleanPlayerName(saved || ('玩家' + randi(10, 99)));
+    name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
   if (roomInput && invited) roomInput.value = invited;
   const note = document.getElementById('menuNote');
-  if (note && invited) note.textContent = '已识别邀请链接，输入昵称后即可加入房间 ' + invited + '。';
+  if (note && invited) note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
 
   const createPanel = document.getElementById('createRoomPanel');
   const createConfirm = document.getElementById('createRoomConfirm');
@@ -6754,7 +6754,7 @@ function initNetworkUI() {
     if (!netSend({ t: 'configure', v: NETP.VERSION, bots })) {
       botSelect.disabled = false;
       botSelect.value = String(NET.config.bots);
-      netStatus('机器人设置发送失败，请重试。', 'error');
+      netStatus('No se pudo enviar la configuración de bots. Inténtalo de nuevo.', 'error');
     }
   });
   document.getElementById('copyRoom').addEventListener('click', async () => {
@@ -6763,9 +6763,9 @@ function initNetworkUI() {
     u.searchParams.delete('autostart');
     try {
       await navigator.clipboard.writeText(u.toString());
-      netStatus('邀请链接已复制！');
+      netStatus('¡Enlace de invitación copiado!');
     } catch (e) {
-      netStatus('房间代码：' + NET.room);
+      netStatus('Código de sala: ' + NET.room);
     }
   });
 }
@@ -6804,7 +6804,7 @@ function updateHUD() {
   elWName.textContent = w.name;
   elAmmo.innerHTML = p.ammo + '<small>/' + p.reserve + '</small>';
   elAmmo.classList.toggle('empty', p.ammo === 0);
-  elReload.textContent = p.reloadT > 0 ? '正在换弹' : (p.ammo === 0 ? '按 R 键换弹' : '');
+  elReload.textContent = p.reloadT > 0 ? 'Recargando' : (p.ammo === 0 ? 'Pulsa R para recargar' : '');
 
   const order = ['smg', 'shotgun', 'rifle'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
@@ -6813,7 +6813,7 @@ function updateHUD() {
   elGoal.textContent = String(CFG.killsToWin);
   let lead = G.actors[0];
   for (const a of G.actors) if (a.kills > lead.kills) lead = a;
-  elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? '你' : lead.name) : '—';
+  elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
 }
 
 function setCrosshairPunch(px) { crossPunch = Math.max(crossPunch, px); }
@@ -6879,7 +6879,7 @@ function addKillFeed(from, target) {
   const w = from ? WBY[from.weapon] : null;
   const nm = (a) => {
     const s = document.createElement('b');
-    s.textContent = a.isPlayer ? '你' : a.name;
+    s.textContent = a.isPlayer ? 'Tú' : a.name;
     s.style.color = a.isPlayer ? '#d4638f' : '#4a3f5c';
     return s;
   };
@@ -6942,7 +6942,7 @@ function refreshBoard() {
     sw.className = 'sw';
     sw.style.background = '#' + a.colors.body.toString(16).padStart(6, '0');
     td0.appendChild(sw);
-    td0.appendChild(document.createTextNode(a.isPlayer ? '你' : a.name));
+    td0.appendChild(document.createTextNode(a.isPlayer ? 'Tú' : a.name));
     tr.appendChild(td0);
     for (const v of [a.kills, a.deaths, a.bestStreak]) {
       const td = document.createElement('td'); td.textContent = String(v); tr.appendChild(td);
@@ -6953,7 +6953,7 @@ function refreshBoard() {
 
 /* ---- death + match-over screens ---- */
 function showDeadScreen(from) {
-  $('deadBy').textContent = from && from !== G.player ? ('你被 ' + from.name + ' 击倒了') : '你不慎倒下了';
+  $('deadBy').textContent = from && from !== G.player ? (from.name + ' te eliminó') : 'Caíste en combate';
   $('dead').classList.remove('off');
 }
 function hideDeadScreen() { $('dead').classList.add('off'); if (!G.over) restoreBoard(); }
@@ -6963,9 +6963,9 @@ function updateDeadScreen() {
 function showOverScreen(winner) {
   const rows = G.actors.slice().sort((a, b) => b.kills - a.kills);
   const place = rows.indexOf(G.player) + 1;
-  $('overBig').textContent = winner.isPlayer ? '你赢了！' : (winner.name + ' 获胜');
-  $('overRank').textContent = '你的排名：第 ' + place + ' / ' + rows.length + ' 名' +
-    '  ·  ' + G.player.kills + ' 次击杀 / ' + G.player.deaths + ' 次阵亡  ·  最高连杀 ' + G.player.bestStreak;
+  $('overBig').textContent = winner.isPlayer ? '¡Ganaste!' : (winner.name + ' gana');
+  $('overRank').textContent = 'Tu puesto: ' + place + ' / ' + rows.length +
+    '  ·  ' + G.player.kills + ' bajas / ' + G.player.deaths + ' muertes  ·  Mejor racha ' + G.player.bestStreak;
   refreshBoard();
   const over = $('over');
   over.insertBefore(elBoard, $('again'));
@@ -6974,13 +6974,13 @@ function showOverScreen(winner) {
   const lobbyButton = $('overLobby');
   if (lobbyButton) lobbyButton.hidden = !netIsMultiplayer();
   if (netIsGuest()) {
-    again.textContent = '等待房主';
+    again.textContent = 'Esperando al anfitrión';
     again.disabled = true;
   } else if (netIsHost()) {
-    again.textContent = '开始下一局';
+    again.textContent = 'Iniciar siguiente ronda';
     again.disabled = false;
   } else {
-    again.textContent = '再来一局';
+    again.textContent = 'Jugar otra vez';
     again.disabled = false;
   }
   over.classList.remove('off');
@@ -6994,7 +6994,7 @@ function setPaused(p) {
   if (p && G.started) {
     netSetPauseMenu(true);
     $('title').classList.remove('off');
-    $('play').textContent = '继续游戏';
+    $('play').textContent = 'Continuar';
     /* Pausing while dead used to soft-lock: #dead and #title share a z-index
        and #dead is later in the DOM, so the death card painted over the pause
        menu and swallowed the RESUME click. And because the sim is halted while
@@ -7372,7 +7372,7 @@ function boot() {
     for (const code of Object.keys(KEY)) KEY[code] = false;
     const settingsPanel = document.getElementById('settingsPanel');
     if (settingsPanel) settingsPanel.hidden = true;
-    const message = netIsMultiplayer() ? '你已安全离开房间。' : '已退出比赛。';
+    const message = netIsMultiplayer() ? 'Saliste de la sala sin problemas.' : 'Has salido de la partida.';
     netEndSession(message);
   };
   document.getElementById('quitGame').addEventListener('click', quitToMainMenu);
@@ -7384,7 +7384,7 @@ function boot() {
   document.getElementById('again').addEventListener('click', () => {
     SFX.ui();
     if (netIsGuest()) {
-      netStatus('正在等待房主开始下一局。');
+      netStatus('Esperando a que el anfitrión inicie la siguiente ronda.');
       return;
     }
     if (netIsHost()) {

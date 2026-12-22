@@ -33,7 +33,7 @@ test('served pages use only the latest protocol bundle', async () => {
   assert.match(server, /expected: Protocol\.VERSION/);
   assert.match(network, /netRecoverVersionMismatch\(msg\)/);
   assert.match(network, /location\.reload\(\)/);
-  assert.doesNotMatch(network, /wireVersion|兼容模式|netAcceptRoomConfig/);
+  assert.doesNotMatch(network, /wireVersion|modo de compatibilidad|netAcceptRoomConfig/);
   assert.match(network, /t: 'configure', v: NETP\.VERSION, bots/);
   assert.match(network, /bots\.disabled = !netIsHost\(\) \|\| NET\.phase !== 'lobby'/);
 });

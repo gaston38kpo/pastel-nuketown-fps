@@ -31,7 +31,7 @@ function updateHUD() {
   elWName.textContent = w.name;
   elAmmo.innerHTML = p.ammo + '<small>/' + p.reserve + '</small>';
   elAmmo.classList.toggle('empty', p.ammo === 0);
-  elReload.textContent = p.reloadT > 0 ? '正在换弹' : (p.ammo === 0 ? '按 R 键换弹' : '');
+  elReload.textContent = p.reloadT > 0 ? 'Recargando' : (p.ammo === 0 ? 'Pulsa R para recargar' : '');
 
   const order = ['smg', 'shotgun', 'rifle'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
@@ -40,7 +40,7 @@ function updateHUD() {
   elGoal.textContent = String(CFG.killsToWin);
   let lead = G.actors[0];
   for (const a of G.actors) if (a.kills > lead.kills) lead = a;
-  elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? '你' : lead.name) : '—';
+  elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
 }
 
 function setCrosshairPunch(px) { crossPunch = Math.max(crossPunch, px); }
@@ -106,7 +106,7 @@ function addKillFeed(from, target) {
   const w = from ? WBY[from.weapon] : null;
   const nm = (a) => {
     const s = document.createElement('b');
-    s.textContent = a.isPlayer ? '你' : a.name;
+    s.textContent = a.isPlayer ? 'Tú' : a.name;
     s.style.color = a.isPlayer ? '#d4638f' : '#4a3f5c';
     return s;
   };
@@ -169,7 +169,7 @@ function refreshBoard() {
     sw.className = 'sw';
     sw.style.background = '#' + a.colors.body.toString(16).padStart(6, '0');
     td0.appendChild(sw);
-    td0.appendChild(document.createTextNode(a.isPlayer ? '你' : a.name));
+    td0.appendChild(document.createTextNode(a.isPlayer ? 'Tú' : a.name));
     tr.appendChild(td0);
     for (const v of [a.kills, a.deaths, a.bestStreak]) {
       const td = document.createElement('td'); td.textContent = String(v); tr.appendChild(td);
@@ -180,7 +180,7 @@ function refreshBoard() {
 
 /* ---- death + match-over screens ---- */
 function showDeadScreen(from) {
-  $('deadBy').textContent = from && from !== G.player ? ('你被 ' + from.name + ' 击倒了') : '你不慎倒下了';
+  $('deadBy').textContent = from && from !== G.player ? (from.name + ' te eliminó') : 'Caíste en combate';
   $('dead').classList.remove('off');
 }
 function hideDeadScreen() { $('dead').classList.add('off'); if (!G.over) restoreBoard(); }
@@ -190,9 +190,9 @@ function updateDeadScreen() {
 function showOverScreen(winner) {
   const rows = G.actors.slice().sort((a, b) => b.kills - a.kills);
   const place = rows.indexOf(G.player) + 1;
-  $('overBig').textContent = winner.isPlayer ? '你赢了！' : (winner.name + ' 获胜');
-  $('overRank').textContent = '你的排名：第 ' + place + ' / ' + rows.length + ' 名' +
-    '  ·  ' + G.player.kills + ' 次击杀 / ' + G.player.deaths + ' 次阵亡  ·  最高连杀 ' + G.player.bestStreak;
+  $('overBig').textContent = winner.isPlayer ? '¡Ganaste!' : (winner.name + ' gana');
+  $('overRank').textContent = 'Tu puesto: ' + place + ' / ' + rows.length +
+    '  ·  ' + G.player.kills + ' bajas / ' + G.player.deaths + ' muertes  ·  Mejor racha ' + G.player.bestStreak;
   refreshBoard();
   const over = $('over');
   over.insertBefore(elBoard, $('again'));
@@ -201,13 +201,13 @@ function showOverScreen(winner) {
   const lobbyButton = $('overLobby');
   if (lobbyButton) lobbyButton.hidden = !netIsMultiplayer();
   if (netIsGuest()) {
-    again.textContent = '等待房主';
+    again.textContent = 'Esperando al anfitrión';
     again.disabled = true;
   } else if (netIsHost()) {
-    again.textContent = '开始下一局';
+    again.textContent = 'Iniciar siguiente ronda';
     again.disabled = false;
   } else {
-    again.textContent = '再来一局';
+    again.textContent = 'Jugar otra vez';
     again.disabled = false;
   }
   over.classList.remove('off');
@@ -221,7 +221,7 @@ function setPaused(p) {
   if (p && G.started) {
     netSetPauseMenu(true);
     $('title').classList.remove('off');
-    $('play').textContent = '继续游戏';
+    $('play').textContent = 'Continuar';
     /* Pausing while dead used to soft-lock: #dead and #title share a z-index
        and #dead is later in the DOM, so the death card painted over the pause
        menu and swallowed the RESUME click. And because the sim is halted while

@@ -58,9 +58,9 @@ function netMemberWithColor(member, i) {
 }
 
 function netLocalPlayerInfo() {
-  if (!netIsMultiplayer()) return { id: null, name: '你', colors: PLAYER_COLOR };
+  if (!netIsMultiplayer()) return { id: null, name: 'Tú', colors: PLAYER_COLOR };
   const i = Math.max(0, NET.members.findIndex(m => m.id === NET.id));
-  const m = NET.members[i] || { id: NET.id, name: '玩家' };
+  const m = NET.members[i] || { id: NET.id, name: 'Jugador' };
   return { id: NET.id, name: m.name, colors: netColorForIndex(i) };
 }
 
@@ -135,7 +135,7 @@ function netRenderRooms(rooms, message) {
   if (!rooms || !rooms.length) {
     const empty = document.createElement('li');
     empty.className = 'rooms-empty';
-    empty.textContent = message || '暂时没有可加入的房间，创建一个吧。';
+    empty.textContent = message || 'No hay salas disponibles por ahora. ¡Crea una!';
     list.appendChild(empty);
     return;
   }
@@ -152,22 +152,22 @@ function netRenderRooms(rooms, message) {
     const roomName = document.createElement('span');
     roomName.textContent = (room.locked ? '🔒 ' : '') + room.name;
     const host = document.createElement('small');
-    host.textContent = '房主：' + room.host;
+    host.textContent = 'Anfitrión: ' + room.host;
     summary.append(roomName, host);
     li.appendChild(summary);
 
     const seats = document.createElement('b');
-    seats.textContent = room.players + '/' + room.max + ' 真人 · ' + room.bots + ' 机器人';
+    seats.textContent = room.players + '/' + room.max + ' humanos · ' + room.bots + ' bots';
     li.appendChild(seats);
 
     const join = document.createElement('button');
     join.className = 'mini-btn';
     join.type = 'button';
-    join.textContent = '加入';
+    join.textContent = 'Unirse';
     join.addEventListener('click', () => {
       const password = document.getElementById('joinPassword');
       if (room.locked && password && !password.value) {
-        netStatus('该房间需要密码，请输入后再加入。', 'error');
+        netStatus('Esta sala requiere contraseña. Ingrésala para unirte.', 'error');
         netOpenJoinPanel(room.code);
         password.focus();
         return;
@@ -186,7 +186,7 @@ function netRefreshRooms(manual) {
 
   const url = netRoomsURL();
   if (!url) {
-    netRenderRooms(null, '联机服务器地址无效。');
+    netRenderRooms(null, 'La dirección del servidor multijugador no es válida.');
     return;
   }
 
@@ -204,7 +204,7 @@ function netRefreshRooms(manual) {
     })
     .catch(() => {
       if (netRoomsPanelOpen())
-        netRenderRooms(null, '暂时无法连接房间服务器。');
+        netRenderRooms(null, 'No se puede conectar al servidor de salas por ahora.');
     })
     .then(() => {
       if (bail) clearTimeout(bail);
@@ -215,7 +215,7 @@ function netRefreshRooms(manual) {
 function netSend(msg, lossy) {
   if (!netSocketOpen()) return false;
   if (NET.socket.bufferedAmount > 1024 * 1024) {
-    netStatus('网络延迟过高，正在断开连接。', 'error');
+    netStatus('La latencia de red es demasiado alta; desconectando.', 'error');
     try { NET.socket.close(1013, 'client backpressure'); } catch (e) {}
     return false;
   }
@@ -262,32 +262,32 @@ function netStatus(text, kind) {
 
 function netErrorText(code) {
   const messages = {
-    'invalid-name': '请输入有效的玩家昵称。',
-    'server-full': '房间服务器已满，请稍后再试。',
-    'room-code-exhausted': '暂时无法创建房间，请重试。',
-    'room-not-found': '未找到这个房间，请检查房间代码。',
-    'match-started': '该房间的比赛已经开始。',
-    'room-full': '该房间人数已满。',
-    'invalid-input': '操作数据无效，请重新连接。',
-    'already-in-room': '请先离开当前房间，再加入其他房间。',
-    'guest-only': '只有加入房间的玩家可以发送操作。',
-    'host-only': '只有房主可以执行此操作。',
-    'already-started': '比赛已经开始。',
-    'invalid-snapshot': '比赛同步数据无效。',
-    'invalid-event': '比赛事件数据无效。',
-    'unknown-type': '收到无法识别的联机消息。',
-    'rate-limit': '操作过于频繁，连接已断开。',
-    'invalid-message': '联机消息无效。',
-    'invalid-shape': '联机数据格式无效。',
-    'version': '游戏版本不一致，请刷新页面后重试。',
-    'not-in-room': '请先创建或加入一个房间。',
-    'invalid-room-config': '房间名称、密码或机器人设置无效。',
-    'wrong-password': '房间密码错误。',
-    'invalid-bot-count': '机器人数超出当前房间可用范围。',
-    'config-locked': '比赛进行中不能修改房间设置。',
-    'not-enough-players': '至少需要两名参战者，请邀请玩家或添加机器人。'
+    'invalid-name': 'Ingresa un nombre de jugador válido.',
+    'server-full': 'El servidor de salas está lleno. Inténtalo más tarde.',
+    'room-code-exhausted': 'No se puede crear una sala en este momento. Inténtalo de nuevo.',
+    'room-not-found': 'No se encontró esa sala. Revisa el código.',
+    'match-started': 'La partida de esa sala ya comenzó.',
+    'room-full': 'La sala está llena.',
+    'invalid-input': 'Datos de acción no válidos. Vuelve a conectar.',
+    'already-in-room': 'Sal de la sala actual antes de unirte a otra.',
+    'guest-only': 'Solo los jugadores unidos a la sala pueden enviar acciones.',
+    'host-only': 'Solo el anfitrión puede hacer esto.',
+    'already-started': 'La partida ya comenzó.',
+    'invalid-snapshot': 'Datos de sincronización de la partida no válidos.',
+    'invalid-event': 'Datos de eventos de la partida no válidos.',
+    'unknown-type': 'Se recibió un mensaje multijugador desconocido.',
+    'rate-limit': 'Demasiadas acciones seguidas; conexión cerrada.',
+    'invalid-message': 'Mensaje multijugador no válido.',
+    'invalid-shape': 'Formato de datos multijugador no válido.',
+    'version': 'La versión del juego no coincide. Recarga la página e inténtalo de nuevo.',
+    'not-in-room': 'Primero crea o únete a una sala.',
+    'invalid-room-config': 'El nombre, la contraseña o los bots de la sala no son válidos.',
+    'wrong-password': 'Contraseña de sala incorrecta.',
+    'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
+    'config-locked': 'No puedes cambiar la configuración durante la partida.',
+    'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
   };
-  return messages[code] || '联机服务出现错误，请稍后重试。';
+  return messages[code] || 'Ocurrió un error en el servicio multijugador. Inténtalo más tarde.';
 }
 
 function netRecoverVersionMismatch(message) {
@@ -297,21 +297,21 @@ function netRecoverVersionMismatch(message) {
   try { lastReload = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
   if (now - lastReload < 15000) {
     const expected = Number.isSafeInteger(message && message.expected)
-      ? '（服务端协议 ' + message.expected + '，当前页面协议 ' + NETP.VERSION + '）'
+      ? ' (protocolo del servidor ' + message.expected + ', protocolo de esta página ' + NETP.VERSION + ')'
       : '';
-    netStatus('页面与联机服务仍未同步' + expected + '，请稍后再试。', 'error');
+    netStatus('La página y el servicio multijugador siguen desincronizados' + expected + '. Inténtalo más tarde.', 'error');
     return;
   }
   try { sessionStorage.setItem(key, String(now)); } catch (e) {}
-  netStatus('检测到联机版本已更新，正在自动刷新页面…');
+  netStatus('Se detectó una actualización del modo multijugador. Recargando la página…');
   setTimeout(() => location.reload(), 600);
 }
 
 function netRenderRoomConfig() {
   const name = document.getElementById('lobbyName');
-  if (name) name.textContent = NET.config.name || '联机房间';
+  if (name) name.textContent = NET.config.name || 'Sala multijugador';
   const lock = document.getElementById('lobbyLock');
-  if (lock) lock.textContent = NET.config.locked ? '🔒 需要密码' : '公开加入';
+  if (lock) lock.textContent = NET.config.locked ? '🔒 Con contraseña' : 'Abierta a todos';
   const bots = document.getElementById('lobbyBotCount');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
@@ -320,9 +320,9 @@ function netRenderRoomConfig() {
     bots.disabled = !netIsHost() || NET.phase !== 'lobby';
   }
   const hint = document.getElementById('lobbyBotHint');
-  if (hint) hint.textContent = netIsHost() ? '房主可在开局前调整' : '仅房主可以调整';
+  if (hint) hint.textContent = netIsHost() ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
-  if (total) total.textContent = '共 ' + (NET.members.length + NET.config.bots) + ' 名参战者';
+  if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
 }
 
 function netShowLobby() {
@@ -365,14 +365,14 @@ function netShowMainMenu(message) {
   const overLobby = document.getElementById('overLobby');
   if (overLobby) overLobby.hidden = true;
   const play = document.getElementById('play');
-  if (play) { play.textContent = '单人游戏'; play.disabled = false; }
+  if (play) { play.textContent = 'Partida individual'; play.disabled = false; }
   const host = document.getElementById('hostGame');
   const join = document.getElementById('joinGame');
   if (host) host.disabled = false;
   if (join) join.disabled = false;
   const note = document.getElementById('menuNote');
   if (note) note.textContent = message ||
-    '选择一种玩法，或从下方公开房间列表快速加入。';
+    'Elige un modo o únete rápido desde la lista de salas públicas.';
   netRefreshRooms(true);
 }
 
@@ -386,7 +386,7 @@ function netSetPauseMenu(paused) {
   if (lobby) lobby.hidden = true;
   const note = document.getElementById('menuNote');
   if (note && paused)
-    note.textContent = netIsMultiplayer() ? '菜单打开期间，联机房间仍会继续运行。' : '游戏已暂停。';
+    note.textContent = netIsMultiplayer() ? 'La sala multijugador sigue activa mientras el menú está abierto.' : 'El juego está en pausa.';
 }
 
 function netRenderMembers() {
@@ -400,10 +400,10 @@ function netRenderMembers() {
     sw.style.background = '#' + netColorForIndex(i).body.toString(16).padStart(6, '0');
     li.appendChild(sw);
     const name = document.createElement('span');
-    name.textContent = member.name + (member.id === NET.id ? '（你）' : '');
+    name.textContent = member.name + (member.id === NET.id ? ' (tú)' : '');
     li.appendChild(name);
     const role = document.createElement('b');
-    role.textContent = member.role === 'host' ? '房主' : '已准备';
+    role.textContent = member.role === 'host' ? 'Anfitrión' : 'Listo';
     li.appendChild(role);
     list.appendChild(li);
   }
@@ -444,7 +444,7 @@ function netResetTransport() {
 
 function netConnect(kind, requestedRoom) {
   if (!NETP || typeof WebSocket !== 'function') {
-    netStatus('当前浏览器不支持多人联机。', 'error');
+    netStatus('Este navegador no admite multijugador.', 'error');
     return;
   }
   const nameEl = document.getElementById('playerName');
@@ -453,7 +453,7 @@ function netConnect(kind, requestedRoom) {
   try { localStorage.setItem('pastel-nuketown-name', name); } catch (e) {}
   const room = NETP.normalizeRoomCode(requestedRoom || '');
   if (kind === 'join' && room.length !== 6) {
-    netStatus('请输入六位房间代码。', 'error');
+    netStatus('Ingresa el código de sala de 6 caracteres.', 'error');
     return;
   }
 
@@ -464,14 +464,14 @@ function netConnect(kind, requestedRoom) {
     listed: !!document.getElementById('roomPublic').checked
   }) : null;
   if (createOptions && !createOptions.ok) {
-    netStatus('请检查房间名称、密码和机器人设置。', 'error');
+    netStatus('Revisa el nombre, la contraseña y los bots de la sala.', 'error');
     return;
   }
   const joinPassword = NETP.sanitizeRoomPassword(
     (document.getElementById('joinPassword') || {}).value || ''
   );
   if (!joinPassword.ok) {
-    netStatus('房间密码过长或格式无效。', 'error');
+    netStatus('La contraseña de la sala es demasiado larga o no es válida.', 'error');
     return;
   }
 
@@ -487,7 +487,7 @@ function netConnect(kind, requestedRoom) {
     password: createOptions ? createOptions.value.password : joinPassword.value,
     bots: createOptions ? createOptions.value.bots : 0
   };
-  netStatus(kind === 'create' ? '正在创建房间…' : '正在查找房间 ' + room + '…');
+  netStatus(kind === 'create' ? 'Creando sala…' : 'Buscando sala ' + room + '…');
   const hostBtn = document.getElementById('hostGame');
   const joinBtn = document.getElementById('joinGame');
   const playBtn = document.getElementById('play');
@@ -503,7 +503,7 @@ function netConnect(kind, requestedRoom) {
   if (!socketURL) {
     netResetTransport();
     netShowMainMenu();
-    netStatus('联机服务器地址无效。', 'error');
+    netStatus('La dirección del servidor multijugador no es válida.', 'error');
     return;
   }
 
@@ -512,7 +512,7 @@ function netConnect(kind, requestedRoom) {
   catch (e) {
     netResetTransport();
     netShowMainMenu();
-    netStatus('无法连接联机服务器。', 'error');
+    netStatus('No se pudo conectar al servidor multijugador.', 'error');
     return;
   }
   NET.socket = ws;
@@ -534,7 +534,7 @@ function netConnect(kind, requestedRoom) {
   ws.addEventListener('message', e => netHandleWire(e.data));
   ws.addEventListener('error', () => {
     if (NET.socket === ws && NET.phase === 'connecting') {
-      netStatus('无法访问联机服务器。', 'error');
+      netStatus('No se puede acceder al servidor multijugador.', 'error');
       try { ws.close(); } catch (e) {}
     }
   });
@@ -545,11 +545,11 @@ function netConnect(kind, requestedRoom) {
     NET.socket = null;
     if (!manual) {
       if (wasPlaying) {
-        netEndSession('连接已中断，请返回菜单重新连接。');
+        netEndSession('Se perdió la conexión. Vuelve al menú y reconéctate.');
       } else {
         NET.mode = 'solo'; NET.phase = 'idle';
-        netShowMainMenu('连接已关闭，请确认游戏服务器正在运行。');
-        netStatus('连接已关闭。', 'error');
+        netShowMainMenu('La conexión se cerró. Verifica que el servidor del juego esté funcionando.');
+        netStatus('La conexión está cerrada.', 'error');
       }
     }
     if (hostBtn) hostBtn.disabled = false;
@@ -560,7 +560,7 @@ function netConnect(kind, requestedRoom) {
   });
   NET.connectTimer = setTimeout(() => {
     if (NET.phase !== 'connecting') return;
-    netStatus('联机服务器响应超时。', 'error');
+    netStatus('El servidor multijugador no respondió a tiempo.', 'error');
     try { ws.close(); } catch (e) {}
   }, 9000);
 }
@@ -606,8 +606,8 @@ function netHandleWire(raw) {
        subsequent `start` looks like it skipped ahead and gets ignored. */
     NET.round = Number.isSafeInteger(msg.round) && msg.round >= 0 ? msg.round : 0;
     netShowLobby();
-    netStatus(netIsHost() ? '房间已创建，分享代码后即可开始比赛。'
-      : '已加入房间，正在等待房主开始比赛。');
+    netStatus(netIsHost() ? 'Sala creada. Comparte el código para iniciar la partida.'
+      : 'Te uniste a la sala. Esperando a que el anfitrión inicie la partida.');
     return;
   }
   if (msg.t === 'members') {
@@ -673,7 +673,7 @@ function netHandleWire(raw) {
     return;
   }
   if (msg.t === 'room-closed') {
-    netEndSession('房主已关闭房间。');
+    netEndSession('El anfitrión cerró la sala.');
     return;
   }
   if (msg.t === 'error') {
@@ -696,7 +696,7 @@ function netHandleWire(raw) {
       if (start) start.disabled = NET.phase !== 'lobby';
       if (again && G.over && netIsHost()) {
         again.disabled = false;
-        again.textContent = '开始下一局';
+        again.textContent = 'Iniciar siguiente ronda';
       }
       netRenderRoomConfig();
       netStatus(errorText, 'error');
@@ -708,7 +708,7 @@ function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
   if (NET.members.length + NET.config.bots < 2) {
-    netStatus('至少需要两名参战者，请邀请玩家或添加机器人。', 'error');
+    netStatus('Se necesitan al menos dos participantes; invita a un jugador o agrega bots.', 'error');
     return;
   }
   NET.starting = true;
@@ -717,17 +717,17 @@ function netHostStart() {
   if (start) start.disabled = true;
   if (again && G.over) {
     again.disabled = true;
-    again.textContent = '正在开始…';
+    again.textContent = 'Iniciando…';
   }
-  netStatus('正在开始比赛…');
+  netStatus('Iniciando partida…');
   if (!netSend({ t: 'start', v: NETP.VERSION })) {
     NET.starting = false;
     if (start) start.disabled = false;
     if (again && G.over) {
       again.disabled = false;
-      again.textContent = '开始下一局';
+      again.textContent = 'Iniciar siguiente ronda';
     }
-    netStatus('比赛启动失败，请重试。', 'error');
+    netStatus('No se pudo iniciar la partida. Inténtalo de nuevo.', 'error');
   }
 }
 
@@ -760,12 +760,12 @@ function netBeginMatch() {
        cannot reliably start here. Leave a one-click deploy card. The host
        keeps simulating with neutral input while its card is open. */
     setPaused(true);
-    document.getElementById('play').textContent = '进入战场';
+    document.getElementById('play').textContent = 'Entrar en combate';
     const note = document.getElementById('menuNote');
-    if (note) note.textContent = '比赛已经开始，点击进入战场。';
+    if (note) note.textContent = 'La partida comenzó. Haz clic para entrar en combate.';
   }
   netStatus('');
-  showHint(netIsHost() ? '你是本房间房主' : '已连接到房间 ' + NET.room);
+  showHint(netIsHost() ? 'Eres el anfitrión de esta sala' : 'Conectado a la sala ' + NET.room);
 }
 
 function netLeaveLobby() {
@@ -788,7 +788,7 @@ function netReturnToLobby() {
   G.paused = false;
   G.winner = null;
   netShowLobby();
-  netStatus(netIsHost() ? '可调整机器人数，准备好后开始下一局。' : '正在等待房主开始下一局。');
+  netStatus(netIsHost() ? 'Puedes ajustar los bots; inicia la siguiente ronda cuando estés listo.' : 'Esperando a que el anfitrión inicie la siguiente ronda.');
 }
 
 function netEndSession(message) {
@@ -1240,7 +1240,7 @@ function netApplyEvent(e) {
     if (e.from === NET.id && target) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
-      if (e.streak >= 3) showHint('连续击杀 ' + e.streak + ' 人！');
+      if (e.streak >= 3) showHint('¡Racha de ' + e.streak + ' bajas!');
     }
     if (e.target === NET.id) NET.lastKillerId = e.from;
   } else if (e.kind === 'respawn') {
@@ -1256,14 +1256,14 @@ function initNetworkUI() {
   if (name) {
     let saved = '';
     try { saved = localStorage.getItem('pastel-nuketown-name') || ''; } catch (e) {}
-    name.value = NETP.cleanPlayerName(saved || ('玩家' + randi(10, 99)));
+    name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
   if (roomInput && invited) roomInput.value = invited;
   const note = document.getElementById('menuNote');
-  if (note && invited) note.textContent = '已识别邀请链接，输入昵称后即可加入房间 ' + invited + '。';
+  if (note && invited) note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
 
   const createPanel = document.getElementById('createRoomPanel');
   const createConfirm = document.getElementById('createRoomConfirm');
@@ -1338,7 +1338,7 @@ function initNetworkUI() {
     if (!netSend({ t: 'configure', v: NETP.VERSION, bots })) {
       botSelect.disabled = false;
       botSelect.value = String(NET.config.bots);
-      netStatus('机器人设置发送失败，请重试。', 'error');
+      netStatus('No se pudo enviar la configuración de bots. Inténtalo de nuevo.', 'error');
     }
   });
   document.getElementById('copyRoom').addEventListener('click', async () => {
@@ -1347,9 +1347,9 @@ function initNetworkUI() {
     u.searchParams.delete('autostart');
     try {
       await navigator.clipboard.writeText(u.toString());
-      netStatus('邀请链接已复制！');
+      netStatus('¡Enlace de invitación copiado!');
     } catch (e) {
-      netStatus('房间代码：' + NET.room);
+      netStatus('Código de sala: ' + NET.room);
     }
   });
 }

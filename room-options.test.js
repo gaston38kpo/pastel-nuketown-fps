@@ -5,39 +5,39 @@ const test = require('node:test');
 const Protocol = require('./net-protocol.js');
 
 test('room names and passwords are normalized with strict length limits', () => {
-  assert.equal(Protocol.cleanRoomName('  <粉彩>   对战房  '), '粉彩 对战房');
+  assert.equal(Protocol.cleanRoomName('  <Pastel>   Sala  '), 'Pastel Sala');
   assert.equal(Protocol.cleanRoomName(null), '');
   assert.equal(
-    Array.from(Protocol.cleanRoomName('房'.repeat(80))).length,
+    Array.from(Protocol.cleanRoomName('S'.repeat(80))).length,
     Protocol.MAX_ROOM_NAME_LENGTH
   );
 
-  assert.equal(Protocol.cleanRoomPassword('  密\u0000码 123  '), '密码 123');
+  assert.equal(Protocol.cleanRoomPassword('   cl\u0000ave 123  '), 'clave 123');
   assert.equal(Protocol.cleanRoomPassword(null), '');
   assert.equal(
-    Array.from(Protocol.cleanRoomPassword('密'.repeat(80))).length,
+    Array.from(Protocol.cleanRoomPassword('S'.repeat(80))).length,
     Protocol.MAX_ROOM_PASSWORD_LENGTH
   );
 });
 
 test('room options default to public, passwordless and zero bots', () => {
   assert.deepEqual(
-    Protocol.sanitizeRoomOptions({ name: '  周末对战  ' }),
+    Protocol.sanitizeRoomOptions({ name: '  Partida fin de semana  ' }),
     {
       ok: true,
-      value: { name: '周末对战', password: '', bots: 0, listed: true },
+      value: { name: 'Partida fin de semana', password: '', bots: 0, listed: true },
       error: null
     }
   );
 
   assert.deepEqual(
     Protocol.sanitizeRoomOptions({
-      name: '<训练 房>',
-      password: '  甜甜圈  ',
+      name: '<Entrenamiento  Sala>',
+      password: '  donas  ',
       bots: 2,
       listed: false
     }).value,
-    { name: '训练 房', password: '甜甜圈', bots: 2, listed: false }
+    { name: 'Entrenamiento Sala', password: 'donas', bots: 2, listed: false }
   );
 });
 
@@ -46,12 +46,12 @@ test('room options reject malformed values and out-of-range bot counts', () => {
     [null, /object/],
     [{}, /name/],
     [{ name: '<>' }, /name/],
-    [{ name: '房间', password: {} }, /password/],
-    [{ name: '房间', password: 'x'.repeat(Protocol.MAX_ROOM_PASSWORD_LENGTH + 1) }, /too long/],
-    [{ name: '房间', bots: -1 }, /bot count/],
-    [{ name: '房间', bots: Protocol.MAX_PLAYERS }, /bot count/],
-    [{ name: '房间', bots: 1.5 }, /bot count/],
-    [{ name: '房间', listed: 'yes' }, /listed/]
+    [{ name: 'Sala', password: {} }, /password/],
+    [{ name: 'Sala', password: 'x'.repeat(Protocol.MAX_ROOM_PASSWORD_LENGTH + 1) }, /too long/],
+    [{ name: 'Sala', bots: -1 }, /bot count/],
+    [{ name: 'Sala', bots: Protocol.MAX_PLAYERS }, /bot count/],
+    [{ name: 'Sala', bots: 1.5 }, /bot count/],
+    [{ name: 'Sala', listed: 'yes' }, /listed/]
   ];
 
   for (const [value, expected] of cases) {
@@ -66,7 +66,7 @@ test('room summaries expose only safe public metadata and never passwords', () =
   const cleaned = Protocol.cleanRoomSummaries([
     {
       code: 'aaa-aaa',
-      name: '  <粉彩房>  ',
+      name: '  <Sala pastel>  ',
       host: ' Nova ',
       players: 2,
       max: 4,
@@ -76,7 +76,7 @@ test('room summaries expose only safe public metadata and never passwords', () =
     },
     {
       code: 'BBBBBB',
-      name: '零机器人',
+      name: 'Sin bots',
       host: 'Host',
       players: 1,
       max: 4,
@@ -85,7 +85,7 @@ test('room summaries expose only safe public metadata and never passwords', () =
     },
     {
       code: 'CCCCCC',
-      name: '坏配置',
+      name: 'Configuración inválida',
       host: 'Host',
       players: 1,
       max: 4,
@@ -97,7 +97,7 @@ test('room summaries expose only safe public metadata and never passwords', () =
   assert.deepEqual(cleaned, [
     {
       code: 'AAAAAA',
-      name: '粉彩房',
+      name: 'Sala pastel',
       host: 'Nova',
       players: 2,
       max: 4,
@@ -106,7 +106,7 @@ test('room summaries expose only safe public metadata and never passwords', () =
     },
     {
       code: 'BBBBBB',
-      name: '零机器人',
+      name: 'Sin bots',
       host: 'Host',
       players: 1,
       max: 4,

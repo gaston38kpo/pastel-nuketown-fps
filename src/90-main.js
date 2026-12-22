@@ -206,7 +206,7 @@ function boot() {
     for (const code of Object.keys(KEY)) KEY[code] = false;
     const settingsPanel = document.getElementById('settingsPanel');
     if (settingsPanel) settingsPanel.hidden = true;
-    const message = netIsMultiplayer() ? '你已安全离开房间。' : '已退出比赛。';
+    const message = netIsMultiplayer() ? 'Saliste de la sala sin problemas.' : 'Has salido de la partida.';
     netEndSession(message);
   };
   document.getElementById('quitGame').addEventListener('click', quitToMainMenu);
@@ -218,7 +218,7 @@ function boot() {
   document.getElementById('again').addEventListener('click', () => {
     SFX.ui();
     if (netIsGuest()) {
-      netStatus('正在等待房主开始下一局。');
+      netStatus('Esperando a que el anfitrión inicie la siguiente ronda.');
       return;
     }
     if (netIsHost()) {

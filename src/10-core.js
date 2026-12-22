@@ -14,10 +14,10 @@ function fatal(msg) {
   const el = document.getElementById('fatal');
   if (!el) return;
   el.style.display = 'block';
-  el.textContent = '游戏发生错误\n\n' + msg;
+  el.textContent = 'Se produjo un error en el juego\n\n' + msg;
   const l = document.getElementById('loading'); if (l) l.classList.add('off');
 }
-window.addEventListener('error', e => fatal((e.message || '未知错误') + '\n' + (e.filename || '') + ':' + (e.lineno || '')));
+window.addEventListener('error', e => fatal((e.message || 'Error desconocido') + '\n' + (e.filename || '') + ':' + (e.lineno || '')));
 
 /* ---------- math ---------- */
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -93,17 +93,17 @@ const PAL = {
 
 /* bot jersey colours — all pastel, all clearly separable at distance */
 const BOT_COLORS = [
-  { body: 0xffb7c5, trim: 0xff8fa8, name: '泡泡糖' },
-  { body: 0xa8dcf0, trim: 0x7cc6e6, name: '晴空' },
-  { body: 0xb8f2d8, trim: 0x86e0bb, name: '冰沙' },
-  { body: 0xd4c5f9, trim: 0xb49ff0, name: '丁香' },
-  { body: 0xffefa8, trim: 0xf7dc78, name: '奶油' },
-  { body: 0xffd3b6, trim: 0xffb894, name: '蜜桃' },
-  { body: 0xc9f0f7, trim: 0x99dee9, name: '霜花' },
-  { body: 0xf7c5e0, trim: 0xe89ec9, name: '太妃糖' },
-  { body: 0xdff2b8, trim: 0xbfe08a, name: '开心果' }
+  { body: 0xffb7c5, trim: 0xff8fa8, name: 'Chicle' },
+  { body: 0xa8dcf0, trim: 0x7cc6e6, name: 'Cielo despejado' },
+  { body: 0xb8f2d8, trim: 0x86e0bb, name: 'Granizado' },
+  { body: 0xd4c5f9, trim: 0xb49ff0, name: 'Lila' },
+  { body: 0xffefa8, trim: 0xf7dc78, name: 'Crema' },
+  { body: 0xffd3b6, trim: 0xffb894, name: 'Melocotón' },
+  { body: 0xc9f0f7, trim: 0x99dee9, name: 'Escarcha' },
+  { body: 0xf7c5e0, trim: 0xe89ec9, name: 'Toffee' },
+  { body: 0xdff2b8, trim: 0xbfe08a, name: 'Pistacho' }
 ];
-const PLAYER_COLOR = { body: 0xfff8f0, trim: 0xffc9d6, name: '你' };
+const PLAYER_COLOR = { body: 0xfff8f0, trim: 0xffc9d6, name: 'Tú' };
 
 /* ---------------------------------------------------------------------
    YAW CONVENTIONS — these differ on purpose, so convert at the border.

@@ -6,7 +6,7 @@
 
 const WEAPONS = [
   {
-    id: 'smg', name: '泡泡冲锋枪', icon: '🫧',
+    id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
     mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
     spread: 0.021, spreadMove: 0.030, pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
@@ -14,7 +14,7 @@ const WEAPONS = [
     flash: 0xffd9e8, tracer: 0xffb7c5
   },
   {
-    id: 'shotgun', name: '棉花糖霰弹枪', icon: '🍡',
+    id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
     mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
     spread: 0.075, spreadMove: 0.088, pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
@@ -22,7 +22,7 @@ const WEAPONS = [
     flash: 0xffd8b0, tracer: 0xffc79a
   },
   {
-    id: 'rifle', name: '棒棒糖步枪', icon: '🍭',
+    id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
     mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
     spread: 0.004, spreadMove: 0.030, pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,

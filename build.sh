@@ -17,7 +17,7 @@ trap 'rm -f "$TMP"' EXIT
 
 {
   echo '<!doctype html>'
-  echo '<html lang="zh-CN">'
+  echo '<html lang="es">'
   cat src/00-head.html
   echo '<body>'
   cat src/01-body.html

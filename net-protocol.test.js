@@ -144,16 +144,16 @@ test('normalizes human-entered room codes and cleans display names', () => {
 
 test('sanitizes room names, passwords, visibility, and bounded bot counts', () => {
   const options = Protocol.sanitizeRoomOptions({
-    name: '  <粉彩\n房间>  ', password: '  secret  ', bots: 2, listed: false
+    name: '  <Pastel\nSala>  ', password: '  secret  ', bots: 2, listed: false
   });
   assert.equal(options.ok, true);
   assert.deepEqual(options.value, {
-    name: '粉彩 房间', password: 'secret', bots: 2, listed: false
+    name: 'Pastel Sala', password: 'secret', bots: 2, listed: false
   });
-  assert.equal(Protocol.sanitizeRoomOptions({ name: '默认房间' }).value.bots, 0);
+  assert.equal(Protocol.sanitizeRoomOptions({ name: 'Sala por defecto' }).value.bots, 0);
   assert.equal(Protocol.sanitizeRoomOptions(null).ok, false);
   assert.equal(Protocol.sanitizeRoomOptions({ name: ' ' }).ok, false);
-  assert.equal(Protocol.sanitizeRoomOptions({ name: '房间', password: {} }).ok, false);
+  assert.equal(Protocol.sanitizeRoomOptions({ name: 'Sala', password: {} }).ok, false);
   assert.equal(Protocol.sanitizeRoomPassword('x'.repeat(33)).ok, false);
   assert.equal(Protocol.sanitizeBotCount(4).ok, false);
   assert.equal(Protocol.sanitizeBotCount(2, 1).ok, false);
@@ -180,8 +180,8 @@ test('creates fixed-length, unambiguous room codes with an injectable RNG', () =
 test('cleans public room summaries without exposing passwords', () => {
   const summaries = Protocol.cleanRoomSummaries([{
     code: 'ABC234',
-    name: '粉彩高手房',
-    host: '房主',
+    name: 'Sala pastel pro',
+    host: 'Anfitrión',
     players: 1,
     max: 4,
     bots: 2,
@@ -190,17 +190,17 @@ test('cleans public room summaries without exposing passwords', () => {
   }]);
   assert.deepEqual(summaries, [{
     code: 'ABC234',
-    name: '粉彩高手房',
-    host: '房主',
+    name: 'Sala pastel pro',
+    host: 'Anfitrión',
     players: 1,
     max: 4,
     bots: 2,
     locked: true
   }]);
   assert.equal('password' in summaries[0], false);
-  assert.equal(Protocol.cleanRoomSummaries([{ code: 'ABC234', name: '房', host: '主', players: 1, max: 4, bots: 4, locked: false }]).length, 0);
-  assert.equal(Protocol.cleanPublicRoomConfig({ name: '房', locked: true, bots: 1, max: 4 }, 2).bots, 1);
-  assert.equal(Protocol.cleanPublicRoomConfig({ name: '房', locked: 'yes', bots: 0, max: 4 }, 1), null);
+  assert.equal(Protocol.cleanRoomSummaries([{ code: 'ABC234', name: 'Sala', host: 'Anf', players: 1, max: 4, bots: 4, locked: false }]).length, 0);
+  assert.equal(Protocol.cleanPublicRoomConfig({ name: 'Sala', locked: true, bots: 1, max: 4 }, 2).bots, 1);
+  assert.equal(Protocol.cleanPublicRoomConfig({ name: 'Sala', locked: 'yes', bots: 0, max: 4 }, 1), null);
 });
 
 test('angle helpers stay finite and interpolate across the wrap boundary', () => {
@@ -703,7 +703,7 @@ test('the room browser lists only rooms you could actually join', async (t) => {
   assert.deepEqual(await fetchRooms(), [
     {
       code: 'AAAAAA',
-      name: 'Open Host 的房间',
+      name: 'Sala de Open Host',
       host: 'Open Host',
       players: 1,
       max: Protocol.MAX_PLAYERS,
@@ -745,7 +745,7 @@ test('the room browser lists only rooms you could actually join', async (t) => {
 test('room summary cleaning honors list limits', () => {
   const rooms = Array.from({ length: 80 }, (_, i) => ({
     code: 'R' + String(i).padStart(5, '0'),
-    name: '房间 ' + i,
+    name: 'Sala ' + i,
     host: 'H',
     players: 1,
     max: 4,

@@ -134,9 +134,9 @@ function setupMatch() {
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
-    : { id: null, name: '你', colors: PLAYER_COLOR };
+    : { id: null, name: 'Tú', colors: PLAYER_COLOR };
   const player = makeActor({
-    name: localInfo.name || '你',
+    name: localInfo.name || 'Tú',
     isPlayer: true,
     isHuman: true,
     controller: 'local',
@@ -375,7 +375,7 @@ function killActor(target, from) {
     if (from.isPlayer) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
-      if (from.streak >= 3) showHint('连续击杀 ' + from.streak + ' 人！');
+      if (from.streak >= 3) showHint('¡Racha de ' + from.streak + ' bajas!');
     }
   }
   addKillFeed(from, target);
@@ -744,10 +744,10 @@ function startMatch() {
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
   vmSetWeapon('smg', true);
-  document.getElementById('play').textContent = '单人游戏';
+  document.getElementById('play').textContent = 'Partida individual';
   const again = document.getElementById('again');
   again.disabled = false;
-  again.textContent = '再来一局';
-  showHint('率先完成 ' + CFG.killsToWin + ' 次击杀即可获胜');
+  again.textContent = 'Jugar otra vez';
+  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas');
   requestLock();
 }

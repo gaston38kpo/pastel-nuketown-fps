@@ -373,7 +373,7 @@ export function createRelayServer(options = {}) {
       return;
     }
     const options = Protocol.sanitizeRoomOptions({
-      name: message.roomName || `${name} 的房间`,
+      name: message.roomName || `Sala de ${name}`,
       password: message.password,
       bots: message.bots,
       listed: message.listed
