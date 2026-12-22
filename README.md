@@ -61,6 +61,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | Shift | Sprint |
 | Space | Jump |
 | C (hold) | Crouch |
+| C ×2 (quick double tap) | Slide for 1 second; jumping cancels the slide; keep C held on the second tap to stay crouched when the slide ends |
 | Tab (hold) | Scoreboard |
 | Esc | Release pointer / pause |
 

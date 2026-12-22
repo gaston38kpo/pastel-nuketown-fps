@@ -42,7 +42,7 @@ function makeActor(opts) {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
     yaw: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
     bodyYaw: 0, gait: 0, recoil: 0, flinch: 0, aimBlend: 0, aiming: false, ads: false,
-    crouched: false, crouch: 0,
+    crouched: false, crouch: 0, slideT: 0, slideDirX: 0, slideDirZ: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
@@ -112,7 +112,7 @@ function respawnActor(a, instant) {
   a.yaw = spawnYaw; a.pitch = 0;
   a.aimYaw = spawnYaw; a.aimPitch = 0; a.bodyYaw = spawnYaw + Math.PI;
   a.health = a.maxHealth; a.alive = true; a.ads = false;
-  a.crouched = false; a.crouch = 0;
+  a.crouched = false; a.crouch = 0; a.slideT = 0;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
   a.shield = CFG.spawnShield;
   a.streak = 0;
@@ -416,7 +416,7 @@ function endMatch(winner) {
 const KEY = {};
 const IN = {
   lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
-  fireSeq: 0, reloadSeq: 0
+  fireSeq: 0, reloadSeq: 0, slideReq: false, lastCPressAt: -Infinity
 };
 let mouseSens = 0.0021;
 
@@ -426,6 +426,13 @@ function initInput() {
     KEY[e.code] = true;
     if (!G.started) return;
     if (e.code === 'KeyR' && !e.repeat) { IN.reloadSeq++; tryReload(G.player); }
+    if (e.code === 'KeyC' && !e.repeat && !G.paused && !G.over && G.player && G.player.alive) {
+      const now = performance.now();
+      if (now - IN.lastCPressAt <= SLIDE.doubleTap * 1000) {
+        IN.lastCPressAt = -Infinity;
+        IN.slideReq = true;
+      } else IN.lastCPressAt = now;
+    }
     if (e.code === 'Digit1') switchWeapon('smg');
     if (e.code === 'Digit2') switchWeapon('shotgun');
     if (e.code === 'Digit3') switchWeapon('rifle');
@@ -513,19 +520,40 @@ function stepPlayer(a, dt) {
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
   if (!a.alive) {
     a.ads = false;
+    a.slideT = 0;
+    IN.slideReq = false;
     if (typeof netIsGuest === 'function' && netIsGuest()) return;
     a.respawnT -= dt;
     if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
     return;
   }
   const acceptsInput = !G.paused;
+  const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
+  const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
+  if (acceptsInput && IN.slideReq) {
+    IN.slideReq = false;
+    if (a.onGround) {
+      const sy0 = Math.sin(a.yaw), cy0 = Math.cos(a.yaw);
+      let dx = sy0 * fwd - cy0 * str;
+      let dz = cy0 * fwd + sy0 * str;
+      const dl = Math.hypot(dx, dz);
+      if (dl > 1e-4) { dx /= dl; dz /= dl; }
+      else { dx = sy0; dz = cy0; }
+      a.slideT = SLIDE.time;
+      a.slideDirX = dx; a.slideDirZ = dz;
+    }
+  }
+  const wasSliding = acceptsInput && a.slideT > 0;
+  const jumpNow = acceptsInput && !!KEY.Space && a.onGround;
+  const slideJump = wasSliding && jumpNow;
+  if (slideJump) a.slideT = 0;
+  if (acceptsInput && a.slideT > 0) a.slideT = Math.max(0, a.slideT - dt);
+  const sliding = acceptsInput && a.slideT > 0;
   if (acceptsInput) {
-    if (KEY.KeyC) a.crouched = true;
+    if (sliding || KEY.KeyC) a.crouched = true;
     else if (a.crouched && !actorBlockedAt(a.pos.x, a.pos.y, a.pos.z, ACT.radius, ACT.height)) a.crouched = false;
   }
   a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
-  const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
-  const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
   const firing = acceptsInput && IN.firing;
   const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
   a.ads = wantAds;
@@ -544,13 +572,20 @@ function stepPlayer(a, dt) {
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
   let mx = sy * fwd - cy * str;
   let mz = cy * fwd + sy * str;
-  const ml = Math.hypot(mx, mz);
-  if (ml > 1e-4) { mx = mx / ml * speed; mz = mz / ml * speed; }
+  if (sliding) {
+    const k = clamp(a.slideT / SLIDE.time, 0, 1);
+    const slideSpeed = CFG.playerSpeed * w.speed * lerp(SLIDE.endMul, SLIDE.startMul, k);
+    mx = a.slideDirX * slideSpeed;
+    mz = a.slideDirZ * slideSpeed;
+  } else {
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1e-4) { mx = mx / ml * speed; mz = mz / ml * speed; }
+  }
 
-  const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
+  const acc = a.onGround ? (sliding ? 24 : CFG.accelGround) : CFG.accelAir;
   a.vel.x = damp(a.vel.x, mx, acc, dt);
   a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (acceptsInput && KEY.Space && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
+  if (jumpNow && (slideJump || !a.crouched)) { a.vel.y = JUMP_V; a.onGround = false; }
 
   const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   const wasGround = a.onGround;
@@ -559,7 +594,7 @@ function stepPlayer(a, dt) {
 
   // footsteps
   const spd = Math.hypot(a.vel.x, a.vel.z);
-  if (a.onGround && spd > 1.2) {
+  if (a.onGround && spd > 1.2 && !sliding) {
     a.stepPhase += dt * (spd * 0.62);
     if (a.stepPhase > 1) { a.stepPhase -= 1; SFX.step(); }
   }
@@ -776,6 +811,7 @@ function startMatch() {
   setDamageDirsCleared();
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
+  IN.slideReq = false; IN.lastCPressAt = -Infinity;
   vmSetWeapon('smg', true);
   document.getElementById('play').textContent = 'Partida individual';
   const again = document.getElementById('again');
