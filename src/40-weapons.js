@@ -198,7 +198,9 @@ const VM = {
   sprint: 0,
   landDip: 0,
   ads: 0,
-  crouch: 0
+  crouch: 0,
+  throwT: 0,
+  throwDur: 0.34
 };
 
 function vmSetWeapon(id, instant) {
@@ -251,6 +253,7 @@ function updateViewmodel(dt, st) {
   VM.landDip = damp(VM.landDip, 0, 9, dt);
   if (VM.swapT > 0) VM.swapT = Math.max(0, VM.swapT - dt);
   if (VM.reloadT > 0) VM.reloadT = Math.max(0, VM.reloadT - dt);
+  if (VM.throwT > 0) VM.throwT = Math.max(0, VM.throwT - dt);
 
   const g = vmGuns[VM.cur];
   if (!g) return;
@@ -279,6 +282,12 @@ function updateViewmodel(dt, st) {
   // sprint: gun swings across and down
   py -= VM.sprint * 0.10; px += VM.sprint * 0.03; pz += VM.sprint * 0.02;
   ry += VM.sprint * 0.78; rx += VM.sprint * 0.34; rz -= VM.sprint * 0.30;
+  // overhand grenade toss: the gun drops out of the way and comes back up
+  if (VM.throwT > 0) {
+    const lift = Math.sin((1 - VM.throwT / VM.throwDur) * Math.PI);
+    py -= lift * 0.20; px += lift * 0.035; pz += lift * 0.04;
+    rx += lift * 0.55; rz -= lift * 0.42;
+  }
   // crouch: settle the gun a touch lower
   py -= VM.crouch * 0.035; px -= VM.crouch * 0.012;
 
@@ -314,4 +323,59 @@ function updateViewmodel(dt, st) {
     vmFlash.visible = false;
     vmLight.intensity = damp(vmLight.intensity, 0, 20, dt);
   }
+}
+
+/* =====================================================================
+   GRENADES — pastel pineapple + shared geometry/materials
+   ===================================================================== */
+const GRENADE = {
+  carry: 2,
+  cooldown: 0.72,
+  fuse: 1.9,
+  radius: 6.2,
+  maxDmg: 115,
+  minDmg: 14,
+  selfMul: 0.7,
+  throwSpeed: 17.0,
+  upBias: 3.3,
+  gravity: 19.0,
+  bounce: 0.38,
+  friction: 0.86,
+  groundDrag: 3.4,
+  restSpeed: 0.35,
+  physRadius: 0.12,
+  ghostGrace: 1.25
+};
+
+let _nadeRes = null;
+function nadeResources() {
+  if (_nadeRes) return _nadeRes;
+  _nadeRes = {
+    body: new THREE.SphereGeometry(GRENADE.physRadius, 14, 10),
+    band: new THREE.TorusGeometry(0.118, 0.018, 6, 18),
+    cap: new THREE.CylinderGeometry(0.045, 0.058, 0.075, 9),
+    fuse: new THREE.BoxGeometry(0.032, 0.085, 0.032),
+    bodyMat: toonMat({ color: 0xffb7c5 }),
+    bandMat: toonMat({ color: 0xfff8f0 }),
+    darkMat: toonMat({ color: 0x6b5f80 })
+  };
+  return _nadeRes;
+}
+
+function makeGrenadeMesh() {
+  const r = nadeResources();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(r.body, r.bodyMat);
+  body.castShadow = true;
+  g.add(body);
+  const band = new THREE.Mesh(r.band, r.bandMat);
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+  const cap = new THREE.Mesh(r.cap, r.darkMat);
+  cap.position.y = GRENADE.physRadius - 0.005;
+  g.add(cap);
+  const fuse = new THREE.Mesh(r.fuse, r.bandMat);
+  fuse.position.y = GRENADE.physRadius + 0.045;
+  g.add(fuse);
+  return g;
 }

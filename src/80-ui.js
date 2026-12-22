@@ -4,6 +4,7 @@
 const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');
 const elReload = $('reloading'), elSlots = $('wslots').children;
+const elNadeRow = $('nadeRow'), elNadeCount = $('nadeCount');
 const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
@@ -37,6 +38,10 @@ function updateHUD() {
 
   const order = ['smg', 'shotgun', 'rifle'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
+
+  const nades = p.nades === undefined ? GRENADE.carry : p.nades;
+  if (elNadeCount) elNadeCount.textContent = String(nades);
+  if (elNadeRow) elNadeRow.classList.toggle('empty', nades <= 0);
 
   elScore.textContent = String(p.kills);
   elGoal.textContent = String(CFG.killsToWin);

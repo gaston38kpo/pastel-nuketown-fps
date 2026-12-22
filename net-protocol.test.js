@@ -31,7 +31,8 @@ function validInput(overrides) {
     yaw: 0.75,
     pitch: -0.2,
     weapon: 'smg',
-    reloadSeq: 0
+    reloadSeq: 0,
+    nadeSeq: 0
   }, overrides);
 }
 
@@ -121,7 +122,7 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 4);
+  assert.equal(Protocol.VERSION, 5);
   assert.equal(Protocol.MAX_PLAYERS, 10);
   assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
 });
@@ -239,6 +240,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     pitch: 99,
     weapon: 'rifle',
     reloadSeq: 5,
+    nadeSeq: 6,
     ignored: 'not relayed',
     from: 'spoofed'
   }), 8);
@@ -261,16 +263,19 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     yaw: -Math.PI,
     pitch: Protocol.MAX_PITCH,
     weapon: 'rifle',
-    reloadSeq: 5
+    reloadSeq: 5,
+    nadeSeq: 6
   });
 });
 
-test('crouch defaults to false when omitted by an older client', () => {
+test('crouch and nadeSeq default safely when omitted by an older client', () => {
   const message = validInput({});
   delete message.crouch;
+  delete message.nadeSeq;
   const sanitized = Protocol.sanitizeInput(message, 0);
   assert.equal(sanitized.ok, true);
   assert.equal(sanitized.value.crouch, false);
+  assert.equal(sanitized.value.nadeSeq, 0);
 });
 
 test('rejects stale sequences, malformed controls, and unknown weapons', () => {
@@ -295,7 +300,10 @@ test('rejects stale sequences, malformed controls, and unknown weapons', () => {
     [validInput({ fireSeq: -1 }), 'counters'],
     [validInput({ fireSeq: 0.5 }), 'counters'],
     [validInput({ reloadSeq: -1 }), 'counters'],
-    [validInput({ reloadSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters']
+    [validInput({ reloadSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters'],
+    [validInput({ nadeSeq: -1 }), 'counters'],
+    [validInput({ nadeSeq: 0.5 }), 'counters'],
+    [validInput({ nadeSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters']
   ];
 
   for (const [message, errorFragment, lastSeq] of cases) {
@@ -441,6 +449,7 @@ test('room relay enforces authoritative rounds for start, input, snapshots, even
     fwd: 10,
     fireSeq: 2,
     reloadSeq: 1,
+    nadeSeq: 3,
     from: 'forged'
   }));
   const relayedInput = await host.next('input');
@@ -448,6 +457,7 @@ test('room relay enforces authoritative rounds for start, input, snapshots, even
   assert.equal(relayedInput.fwd, 1);
   assert.equal(relayedInput.fireSeq, 2);
   assert.equal(relayedInput.reloadSeq, 1);
+  assert.equal(relayedInput.nadeSeq, 3);
 
   guest.send(validInput({ seq: 4 }));
   assert.equal((await guest.next('error')).code, 'invalid-input');

@@ -137,6 +137,7 @@ function windowPanel(B, o) {
 
 /* ---------------------------------------------------------------- */
 function buildWorld() {
+  if (MAP.test) return buildTestWorld();
   const B = new GeoBuilder();
   const grp = new THREE.Group();
 
@@ -706,6 +707,72 @@ function updateMagic(t) {
     grp.pts.geometry.attributes.position.needsUpdate = true;
     grp.pts.geometry.attributes.color.needsUpdate = true;
   }
+}
+
+/* =====================================================================
+   TEST ARENA
+   Renders the simple test map without any of the main town's bespoke
+   dressing (houses, bus, truck, tower...). Those are all placed with
+   hard-coded coordinates, so drawing them over a different collision
+   layout would show scenery the player cannot touch.
+   ===================================================================== */
+function drawTestSolid(B, s) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  switch (s.mat) {
+    case 'perimeter': {
+      B.box(s.min, s.max, C(PAL.perimeter), { top: C(0xe9e2f2) });
+      B.box([x0 - 0.12, y1, z0 - 0.12], [x1 + 0.12, y1 + 0.18, z1 + 0.12], C(0xfff6ec));
+      B.box([x0 - 0.04, 0, z0 - 0.04], [x1 + 0.04, 0.34, z1 + 0.04], Cx(PAL.perimeter, 0.93), { noEdge: true });
+      break;
+    }
+    case 'crate':
+      bevelBox(B, s.min, s.max, C(PAL.crate), 0.11, { top: C(PAL.crateTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(0xffbf9a), { noEdge: true });
+      break;
+    case 'stair':
+      B.box(s.min, s.max, C(PAL.stair), { top: C(0xfaece0) }); break;
+    default:
+      B.box(s.min, s.max, C(PAL.slab), { top: C(0xfdf3ea) });
+  }
+}
+
+function buildTestWorld() {
+  const B = new GeoBuilder();
+  const grp = new THREE.Group();
+  const BND = MAP.bounds;
+
+  B.box([-600, -1.2, -600], [600, -0.03, 600], C(PAL.sandDeep), { top: C(PAL.sand), noEdge: true });
+  B.box([BND.minX, -0.03, BND.minZ], [BND.maxX, 0.0, BND.maxZ], C(0xf1e6d5), { top: C(0xfff3e4), noEdge: true });
+
+  // 2m reference grid so distances are readable at a glance
+  for (let x = BND.minX + 2; x < BND.maxX; x += 2)
+    B.box([x - 0.025, 0.004, BND.minZ], [x + 0.025, 0.006, BND.maxZ], C(0xd9cfe4), { noEdge: true });
+  for (let z = BND.minZ + 2; z < BND.maxZ; z += 2)
+    B.box([BND.minX, 0.004, z - 0.025], [BND.maxX, 0.006, z + 0.025], C(0xd9cfe4), { noEdge: true });
+
+  // spawn[0] is the player pad (blue), the rest are dummy pads (pink)
+  for (let i = 0; i < MAP.spawns.length; i++) {
+    const sp = MAP.spawns[i];
+    const col = C(i === 0 ? 0xa8dcf0 : 0xffb7c5);
+    B.box([sp.x - 0.55, 0.007, sp.z - 0.55], [sp.x + 0.55, 0.012, sp.z + 0.55], col, { noEdge: true });
+  }
+
+  for (const s of MAP.solids) drawTestSolid(B, s);
+
+  const mesh = B.mesh();
+  const lines = B.lines(0.42);
+  grp.add(mesh);
+  if (lines) grp.add(lines);
+  scene.add(grp);
+  WORLD.group = grp;
+  WORLD.staticMesh = mesh;
+  WORLD.chunks = [mesh];
+
+  WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
+  buildDustMotes();
+  return grp;
 }
 
 function buildMannequins() {

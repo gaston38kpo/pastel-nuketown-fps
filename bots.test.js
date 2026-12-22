@@ -236,3 +236,15 @@ test('think tolerates empty actors, dt spikes, dead targets, and off-grid positi
   const degenerate = Object.freeze(viewAt(0.5, missingPos, [], null, rng));
   assert.doesNotThrow(() => AI.think(brain, degenerate, Infinity));
 });
+
+test('test map builds a nav grid and puts the player before the dummy pads', () => {
+  const testMap = MAP.testMap;
+  assert.ok(testMap && testMap.test);
+  assert.ok(testMap.spawns.length >= 2);
+  for (const sp of testMap.spawns) {
+    assert.ok(sp.x >= testMap.bounds.minX && sp.x <= testMap.bounds.maxX);
+    assert.ok(sp.z >= testMap.bounds.minZ && sp.z <= testMap.bounds.maxZ);
+  }
+  const testNav = AI.buildNav(testMap);
+  assert.ok(testNav.nodes.length > 0);
+});

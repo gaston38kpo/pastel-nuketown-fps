@@ -443,6 +443,10 @@ function netResetTransport() {
 }
 
 function netConnect(kind, requestedRoom) {
+  if (TEST_MODE) {
+    netStatus('El mapa de pruebas solo funciona en partida local.', 'error');
+    return;
+  }
   if (!NETP || typeof WebSocket !== 'function') {
     netStatus('Este navegador no admite multijugador.', 'error');
     return;
@@ -851,6 +855,7 @@ function netPackActor(a) {
     weapon: a.weapon,
     ammo: a.ammo,
     reserve: a.reserve,
+    nades: Math.max(0, Math.floor(a.nades || 0)),
     reloadT: netRound(a.reloadT),
     kills: a.kills,
     deaths: a.deaths,
@@ -909,6 +914,7 @@ function netFrame(now) {
     aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
     reloadSeq: IN.reloadSeq,
+    nadeSeq: IN.nadeSeq,
     yaw: p.yaw,
     pitch: p.pitch,
     weapon: p.weapon
@@ -950,6 +956,7 @@ function netValidActorState(s) {
     netFiniteIn(s.deathT, 0, 60) && netFiniteIn(s.respawnT, 0, 60) &&
     netFiniteIn(s.shield, 0, 60) && !!WBY[s.weapon] &&
     netSafeCount(s.ammo) && netSafeCount(s.reserve) &&
+    netSafeCount(s.nades) &&
     netFiniteIn(s.reloadT, 0, 60) &&
     netSafeCount(s.kills) && netSafeCount(s.deaths) &&
     netSafeCount(s.streak) && netSafeCount(s.bestStreak));
@@ -989,6 +996,7 @@ function netApplyActorState(a, s, local) {
   a.weapon = WBY[s.weapon] ? s.weapon : a.weapon;
   a.ammo = Math.max(0, Math.floor(s.ammo || 0));
   a.reserve = Math.max(0, Math.floor(s.reserve || 0));
+  a.nades = Math.max(0, Math.floor(s.nades || 0));
   a.reloadT = Math.max(0, s.reloadT || 0);
   a.kills = Math.max(0, Math.floor(s.kills || 0));
   a.deaths = Math.max(0, Math.floor(s.deaths || 0));
@@ -1136,6 +1144,19 @@ function netOnAuthoritativeRespawn(a) {
     color: a.colors.body
   });
 }
+function netOnAuthoritativeNadeThrow(n) {
+  netSendEvent('nade', {
+    from: netActorId(n.owner), nid: n.nid,
+    at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)],
+    vel: [netRound(n.vel.x), netRound(n.vel.y), netRound(n.vel.z)]
+  });
+}
+function netOnAuthoritativeNadeBoom(n) {
+  netSendEvent('boom', {
+    nid: n.nid,
+    at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)]
+  });
+}
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
   netSendEvent('match-over', { winner: netActorId(winner) });
@@ -1192,6 +1213,16 @@ function netValidEvent(e) {
     return netKnownActor(e.actor) && netEventPoint(e.at) &&
       Number.isSafeInteger(e.color) && e.color >= 0 && e.color <= 0xffffff;
   }
+  if (e.kind === 'nade') {
+    return netKnownActor(e.from) && Number.isSafeInteger(e.nid) &&
+      e.nid >= 1 && e.nid <= 1000000000 && netEventPoint(e.at) &&
+      Array.isArray(e.vel) && e.vel.length === 3 &&
+      e.vel.every(component => netFiniteIn(component, -80, 80));
+  }
+  if (e.kind === 'boom') {
+    return Number.isSafeInteger(e.nid) && e.nid >= 1 && e.nid <= 1000000000 &&
+      netEventPoint(e.at);
+  }
   return e.kind === 'match-over' && netKnownActor(e.winner);
 }
 
@@ -1234,7 +1265,7 @@ function netApplyEvent(e) {
   } else if (e.kind === 'shield') {
     if (target && Array.isArray(e.at)) fxShieldHit(target, e.at[0], e.at[1], e.at[2]);
   } else if (e.kind === 'damage') {
-    if (e.from === NET.id && Array.isArray(e.at)) {
+    if (e.from === NET.id && e.target !== NET.id && Array.isArray(e.at)) {
       SFX.hit(!!e.head);
       showHitmarker(!!e.head);
       addFloater(e.head ? Math.round(e.damage) + '!' : String(Math.round(e.damage)),
@@ -1242,11 +1273,11 @@ function netApplyEvent(e) {
     }
     if (e.target === NET.id) {
       SFX.hurt(); flashDamage(); fxShake(0.18);
-      if (from) addDamageDir(from);
+      if (from && e.from !== NET.id) addDamageDir(from);
     }
   } else if (e.kind === 'kill') {
     if (target) addKillFeed(from, target);
-    if (e.from === NET.id && target) {
+    if (e.from === NET.id && e.target !== NET.id && target) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
       if (e.streak >= 3) showHint('¡Racha de ' + e.streak + ' bajas!');
@@ -1255,9 +1286,56 @@ function netApplyEvent(e) {
   } else if (e.kind === 'respawn') {
     if (e.actor === NET.id) return;
     fxSpawnPuff(e.at[0], e.at[1], e.at[2], C(e.color));
+  } else if (e.kind === 'nade') {
+    spawnGhostGrenade(e.nid, e.at, e.vel);
+    if (e.from === NET.id) { VM.throwT = VM.throwDur; SFX.nadeThrow(); }
+    else SFX.nadeThrow(e.at[0], e.at[1], e.at[2]);
+  } else if (e.kind === 'boom') {
+    detonateGhostGrenade(e.nid, e.at);
   } else if (e.kind === 'match-over') {
     netShowRemoteMatchOver(e.winner);
   }
+}
+
+/* Hidden testing tools: shown only while the player name is "usertesting"
+   (case-insensitive). Switching maps reloads with ?map=test so physics,
+   bot nav and the rendered world all boot from the same map spec. */
+const TEST_NAME = 'usertesting';
+function initTestTools() {
+  const name = document.getElementById('playerName');
+  const tools = document.getElementById('testTools');
+  if (!name || !tools) return;
+  const staticBox = document.getElementById('testStaticBots');
+  const countSel = document.getElementById('testCount');
+  const toggle = document.getElementById('testMapToggle');
+  if (staticBox) staticBox.checked = TEST_CFG.staticBots;
+  if (countSel) countSel.value = String(TEST_CFG.botCount);
+  if (toggle) toggle.textContent = TEST_MODE ? 'Volver al mapa normal' : 'Entrar al mapa de pruebas';
+  tools.dataset.mode = TEST_MODE ? 'test' : 'normal';
+
+  const sync = () => {
+    tools.hidden = name.value.trim().toLowerCase() !== TEST_NAME;
+  };
+  name.addEventListener('input', sync);
+  name.addEventListener('change', sync);
+  sync();
+
+  if (toggle) toggle.addEventListener('click', () => {
+    SFX.ui();
+    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
+    const url = new URL(location.href);
+    if (TEST_MODE) {
+      url.searchParams.delete('map');
+      url.searchParams.delete('testBots');
+      url.searchParams.delete('testCount');
+    } else {
+      url.search = '';
+      url.searchParams.set('map', 'test');
+      url.searchParams.set('testBots', staticBox && staticBox.checked ? 'static' : 'active');
+      url.searchParams.set('testCount', countSel ? countSel.value : '8');
+    }
+    location.href = url.toString();
+  });
 }
 
 function initNetworkUI() {
@@ -1268,6 +1346,7 @@ function initNetworkUI() {
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
+  initTestTools();
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
   if (roomInput && invited) roomInput.value = invited;

@@ -470,6 +470,7 @@ window.PASTEL_ITO_DEBUG = {
         name: a.name, isPlayer: a.isPlayer, alive: a.alive,
         hp: Math.round(a.health), kills: a.kills, deaths: a.deaths,
         state: a.state, weapon: a.weapon, crouched: !!a.crouched,
+        nades: a.nades,
         pos: [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2)]
       }))
     };

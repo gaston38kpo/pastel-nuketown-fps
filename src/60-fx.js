@@ -3,7 +3,8 @@
    ===================================================================== */
 
 const FX = {
-  conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0
+  conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0,
+  booms: [], boomLight: null, boomT: 0
 };
 let FX_CONF_TEX = null, FX_SPARK_TEX = null;
 
@@ -147,6 +148,18 @@ function initFX() {
     m.visible = false; scene.add(m);
     FX.rings.push({ mesh: m, t: 0, dur: 0.3 });
   }
+  // grenade explosion: additive flash sphere + one shared point light
+  const bg = new THREE.SphereGeometry(1, 14, 10);
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({
+      color: C(0xfff0c0), transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false
+    }));
+    m.visible = false; scene.add(m);
+    FX.booms.push({ mesh: m, t: 0, dur: 0.28 });
+  }
+  FX.boomLight = new THREE.PointLight(C(0xffd9a8), 0, 14, 2);
+  scene.add(FX.boomLight);
 }
 
 const CONFETTI = [0xffb7c5, 0xa8dcf0, 0xb8f2d8, 0xd4c5f9, 0xffefa8, 0xffd3b6, 0xffffff];
@@ -220,6 +233,50 @@ function fxSpawnPuff(x, y, z, color) {
            Math.cos(a) * s, rand(0.5, 2.5), Math.sin(a) * s, rand(0.3, 0.7), color || C(0xffffff));
   }
 }
+
+/* Grenade detonation: pastel confetti + hot sparks + shock rings + flash. */
+function fxExplosion(x, y, z, color) {
+  const warm = C(color || 0xffd9a8);
+  const confN = fxEmitCount(46, 18);
+  for (let i = 0; i < confN; i++) {
+    const a = rand(0, TAU), up = rand(0.05, 1.2), s = rand(3.5, 11);
+    psEmit(FX.conf, x, y + 0.12, z,
+           Math.cos(a) * Math.cos(up) * s, Math.sin(up) * s + 1.2, Math.sin(a) * Math.cos(up) * s,
+           rand(0.6, 1.4), i % 3 === 0 ? warm : C(pick(CONFETTI)));
+  }
+  const sparkN = fxEmitCount(32, 12);
+  for (let i = 0; i < sparkN; i++) {
+    const a = rand(0, TAU), e = rand(-0.15, 1.05), s = rand(4, 14);
+    psEmit(FX.spark, x, y + 0.12, z,
+           Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 2, Math.sin(a) * Math.cos(e) * s,
+           rand(0.25, 0.6), C(i % 2 ? 0xfff2cc : 0xffb7c5));
+  }
+  fxRing(x, Math.max(0.06, y - 0.08), z, 0, 1, 0, warm, 3.0);
+  fxRing(x, y, z, 0, 1, 0, C(0xffffff), 1.6);
+
+  let slot = FX.booms[0];
+  for (const b of FX.booms) if (b.t <= 0) { slot = b; break; }
+  if (slot) {
+    slot.t = slot.dur;
+    slot.mesh.position.set(x, y + 0.1, z);
+    slot.mesh.scale.setScalar(0.4);
+    slot.mesh.material.opacity = 0.8;
+    slot.mesh.material.color.copy(warm);
+    slot.mesh.visible = true;
+  }
+  if (FX.boomLight) {
+    FX.boomLight.position.set(x, y + 0.7, z);
+    FX.boomT = 1;
+  }
+}
+
+/* World-side boom shared by the host simulation and guest event replay. */
+function fxNadeBoom(x, y, z) {
+  fxExplosion(x, y, z, 0xffd9a8);
+  SFX.explode(x, y, z);
+  const d = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  fxShake(clamp(0.9 - d / 16, 0, 0.65));
+}
 function fxShake(amount) { FX.shakeV += amount; }
 
 function updateFX(dt) {
@@ -238,6 +295,19 @@ function updateFX(dt) {
     r.mesh.scale.setScalar((r.s0 || 1) * (1 + u * 2.6));
     r.mesh.material.opacity = (1 - u) * 0.85;
     if (r.t <= 0) r.mesh.visible = false;
+  }
+  for (const b of FX.booms) {
+    if (b.t <= 0) continue;
+    b.t -= dt;
+    const u = 1 - clamp(b.t / b.dur, 0, 1);
+    const fade = 1 - u;
+    b.mesh.scale.setScalar(0.4 + u * 3.0);
+    b.mesh.material.opacity = fade * fade * 0.8;
+    if (b.t <= 0) b.mesh.visible = false;
+  }
+  if (FX.boomLight) {
+    if (FX.boomT > 0) FX.boomT = Math.max(0, FX.boomT - dt / 0.4);
+    FX.boomLight.intensity = FX.boomT * FX.boomT * 1.7;
   }
   FX.shakeV *= Math.exp(-9 * dt);
   FX.shake = FX.shakeV;
@@ -359,6 +429,9 @@ const SFX = {
   spawn() { this.tone(300, 900, 0.20, 0.20, 'sine'); this.tone(600, 1500, 0.22, 0.10, 'sine', null, 0, 0, 0.05); },
   swap() { this.noise(0.05, 1200, 2.5, 0.16, null); },
   empty() { this.noise(0.035, 2600, 4, 0.14, null); },
+  nadeThrow(x, y, z) { this.noise(0.18, 720, 1.1, 0.16, x, y, z, 'bandpass'); this.tone(430, 170, 0.16, 0.10, 'triangle', x, y, z); },
+  nadeBounce(x, y, z) { this.noise(0.06, 300, 1.4, 0.15, x, y, z, 'lowpass'); this.tone(190, 95, 0.06, 0.07, 'triangle', x, y, z); },
+  explode(x, y, z) { this.noise(0.55, 150, 0.6, 0.62, x, y, z, 'lowpass'); this.noise(0.20, 900, 0.5, 0.28, x, y, z, 'bandpass'); this.tone(150, 36, 0.52, 0.42, 'triangle', x, y, z); },
   ui() { this.tone(520, 900, 0.09, 0.18, 'sine'); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.4, 0.2, 'sine', null, 0, 0, i * 0.12)); }
 };

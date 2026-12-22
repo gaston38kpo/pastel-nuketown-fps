@@ -20,6 +20,7 @@
     <div id="acount">30<small>/90</small></div>
     <div id="reloading"></div>
     <div id="wslots"><div class="on">1</div><div>2</div><div>3</div></div>
+    <div id="nadeRow"><span class="nade-ic">💣</span><span id="nadeCount">2</span><kbd>G</kbd></div>
   </div>
 
   <div id="hint"></div>
@@ -50,6 +51,30 @@
         <button class="menu-btn alt" id="joinGame">🔗 Unirse a sala</button>
       </div>
       <button class="menu-btn quit-btn pause-only" id="quitGame">Salir al menú principal</button>
+    </div>
+    <div id="testTools" class="panel test-tools setup-only" hidden>
+      <div class="test-tools-head">Modo pruebas</div>
+      <label class="test-row" for="testStaticBots">
+        <span>Bots inmóviles</span>
+        <input id="testStaticBots" type="checkbox" checked>
+      </label>
+      <label class="test-row" for="testCount">
+        <span>Cantidad de bots</span>
+        <select id="testCount">
+          <option value="0">0</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8" selected>8</option>
+          <option value="9">9</option>
+          <option value="10">10</option>
+        </select>
+      </label>
+      <button class="menu-btn alt" id="testMapToggle">Entrar al mapa de pruebas</button>
     </div>
     <div class="rooms setup-only">
       <div class="rooms-head">
@@ -156,6 +181,7 @@
   <div class="keys">
     <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span><span><b>C</b> Agacharse (mantener) · <b>C C</b> Deslizarse</span>
     <span><b>Ratón</b> Mirar</span><span><b>Clic izq.</b> Disparar</span><span><b>Clic der.</b> Apuntar</span><span><b>R</b> Recargar</span>
+    <span><b>G</b> Lanzar granada</span>
     <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
 </div>

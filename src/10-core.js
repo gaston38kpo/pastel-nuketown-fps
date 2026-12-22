@@ -9,6 +9,21 @@ const AI  = globalThis.PASTEL_ITO_AI;
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');
 
+/* Hidden testing tools: ?map=test loads the simple arena from mapspec.js.
+   ?testBots=active switches the default immobile dummies for normal AI bots;
+   ?testCount=0..10 chooses how many bots exist. */
+const TEST_MODE = !!MAP.test;
+function parseTestBotCount() {
+  const raw = QS.get('testCount');
+  if (raw === null) return 8;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 8;
+}
+const TEST_CFG = {
+  staticBots: QS.get('testBots') !== 'active',
+  botCount: parseTestBotCount()
+};
+
 /* ---------- fatal error surface (a blank pastel screen tells us nothing) */
 function fatal(msg) {
   const el = document.getElementById('fatal');

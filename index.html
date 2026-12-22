@@ -96,6 +96,13 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #wslots div{width:26px;height:22px;border:2.5px solid var(--ink);border-radius:7px;background:#fff;
   font-family:var(--disp);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;opacity:.45}
 #wslots div.on{opacity:1;background:var(--butter);transform:translateY(-2px)}
+#nadeRow{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:8px;
+  font-family:var(--disp);font-size:18px;font-weight:800;color:var(--ink)}
+#nadeRow .nade-ic{font-size:17px;line-height:1}
+#nadeRow kbd{font-family:var(--disp);font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--ink-soft);
+  padding:2px 6px 3px;border:2px solid var(--ink);border-radius:6px;background:#fff;box-shadow:0 2px 0 var(--ink)}
+#nadeRow.empty{opacity:.45}
+#nadeRow.empty #nadeCount{color:var(--coral)}
 
 /* ---------- top-centre: match state ---------- */
 #top{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}
@@ -183,6 +190,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .pause-only{display:none}
 #menu.pause .pause-only{display:block}
 .menu-btn.quit-btn{font-size:16px;padding:14px 24px 16px;background:linear-gradient(180deg,#ffe4e8,#ffb7c5)}
+.test-tools{width:min(330px,100%);padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+.test-tools-head{text-align:center;font-family:var(--disp);font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--ink-soft)}
+.test-tools[data-mode="test"] .test-tools-head::after{content:" · activo";color:#b8406a}
+.test-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  font-family:var(--disp);font-size:13px;font-weight:800;color:var(--ink)}
+.test-row input[type="checkbox"]{width:38px;height:20px;accent-color:#d4638f;cursor:pointer}
+.test-row select{padding:5px 8px;border:2px solid var(--ink);border-radius:9px;background:#fff8f0;
+  font-family:var(--disp);font-size:13px;font-weight:800;color:var(--ink);cursor:pointer}
+.test-tools .menu-btn{font-size:14px;padding:10px 18px 12px;box-shadow:0 4px 0 var(--ink)}
 #overLobby,#overQuit{margin-top:12px;background:linear-gradient(180deg,#fff2f4,#ffd3dc)}
 .menu-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 0 var(--ink),0 16px 30px rgba(74,63,92,.3)}
 .menu-btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
@@ -383,6 +399,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     <div id="acount">30<small>/90</small></div>
     <div id="reloading"></div>
     <div id="wslots"><div class="on">1</div><div>2</div><div>3</div></div>
+    <div id="nadeRow"><span class="nade-ic">💣</span><span id="nadeCount">2</span><kbd>G</kbd></div>
   </div>
 
   <div id="hint"></div>
@@ -413,6 +430,30 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
         <button class="menu-btn alt" id="joinGame">🔗 Unirse a sala</button>
       </div>
       <button class="menu-btn quit-btn pause-only" id="quitGame">Salir al menú principal</button>
+    </div>
+    <div id="testTools" class="panel test-tools setup-only" hidden>
+      <div class="test-tools-head">Modo pruebas</div>
+      <label class="test-row" for="testStaticBots">
+        <span>Bots inmóviles</span>
+        <input id="testStaticBots" type="checkbox" checked>
+      </label>
+      <label class="test-row" for="testCount">
+        <span>Cantidad de bots</span>
+        <select id="testCount">
+          <option value="0">0</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8" selected>8</option>
+          <option value="9">9</option>
+          <option value="10">10</option>
+        </select>
+      </label>
+      <button class="menu-btn alt" id="testMapToggle">Entrar al mapa de pruebas</button>
     </div>
     <div class="rooms setup-only">
       <div class="rooms-head">
@@ -519,6 +560,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   <div class="keys">
     <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span><span><b>C</b> Agacharse (mantener) · <b>C C</b> Deslizarse</span>
     <span><b>Ratón</b> Mirar</span><span><b>Clic izq.</b> Disparar</span><span><b>Clic der.</b> Apuntar</span><span><b>R</b> Recargar</span>
+    <span><b>G</b> Lanzar granada</span>
     <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
 </div>
@@ -572,9 +614,22 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
      bounds    {minX,maxX,minZ,maxZ}
    ===================================================================== */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.PASTEL_ITO_MAP = api;
+  const maps = factory();
+  /* The hidden testing tools switch maps with ?map=test. This file loads
+     before the engine, so the choice happens once at parse time. */
+  let useTest = false;
+  try {
+    useTest = typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('map') === 'test';
+  } catch (e) {}
+  if (typeof module !== 'undefined' && module.exports) {
+    Object.defineProperty(maps.main, 'testMap', { value: maps.test, enumerable: false });
+    module.exports = maps.main;
+  }
+  if (root) {
+    root.PASTEL_ITO_MAP = useTest ? maps.test : maps.main;
+    root.PASTEL_ITO_MAPS = maps;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -585,6 +640,10 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   const H1 = 6.3;     // upper ceiling
   const ROOF = 6.6;
 
+  /* =====================================================================
+     MAIN MAP — the classic two-house layout used for regular matches.
+     ===================================================================== */
+  function buildMainMap() {
   const solids = [];
   const platforms = [];
   const links = [];
@@ -751,6 +810,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
 
   return {
+    id: 'main',
     solids: solids,
     platforms: platforms,
     links: links,
@@ -761,6 +821,62 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     // canonical player/bot collision cylinder + eye height
     actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
   };
+  }
+
+  /* =====================================================================
+     TEST MAP — a small, flat, predictable arena for the hidden testing
+     tools (?map=test). Open shooting lane, a few known-size obstacle
+     boxes, a stepped deck at the back, and eight dummy pads facing the
+     player spawn. spawns[0] is the player pad; the rest are bot pads.
+     ===================================================================== */
+  function buildTestMap() {
+    const bounds = { minX: -16, maxX: 16, minZ: -12, maxZ: 12 };
+    const PH = 4.5;
+    const tSolids = [];
+    const box = (x0, y0, z0, x1, y1, z1, mat) =>
+      tSolids.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat: mat || 'crate' });
+
+    // perimeter walls
+    box(bounds.minX - 0.6, 0, bounds.minZ - 0.6, bounds.minX, PH, bounds.maxZ + 0.6, 'perimeter');
+    box(bounds.maxX, 0, bounds.minZ - 0.6, bounds.maxX + 0.6, PH, bounds.maxZ + 0.6, 'perimeter');
+    box(bounds.minX, 0, bounds.minZ - 0.6, bounds.maxX, PH, bounds.minZ, 'perimeter');
+    box(bounds.minX, 0, bounds.maxZ, bounds.maxX, PH, bounds.maxZ + 0.6, 'perimeter');
+
+    // known-size obstacles (the centre lane stays clear to the dummy pads)
+    box(-14.5, 0, 4.0, -13.0, 0.5, 5.5, 'crate');       // step-height (climbable)
+    box(13.0, 0, 4.0, 14.5, 0.5, 5.5, 'crate');
+    box(-11.0, 0, 6.0, -10.0, 0.5, 7.0, 'crate');       // low crouch cover
+    box(10.0, 0, 6.0, 11.0, 0.5, 7.0, 'crate');
+    box(-14.5, 0, -8.0, -13.0, 2.2, -6.5, 'crate');     // tall pillars
+    box(13.0, 0, -8.0, 14.5, 2.2, -6.5, 'crate');
+    box(-10.0, 0, -1.5, -9.0, 1.1, -0.5, 'crate');      // waist-high cover crates
+    box(9.0, 0, -1.5, 10.0, 1.1, -0.5, 'crate');
+    // stepped deck at the back: three 0.4m rises up to a 1.2m top
+    box(-3.0, 0, -11.0, 3.0, 1.2, -8.0, 'slab');
+    box(-2.0, 0, -8.0, 2.0, 0.8, -7.4, 'stair');
+    box(-2.0, 0, -7.4, 2.0, 0.4, -6.8, 'stair');
+
+    const tSpawns = [{ x: 0, y: 0, z: 9, yaw: -Math.PI / 2 }];
+    const dummyYaw = Math.PI / 2;                       // contract yaw: face +Z
+    for (const [x, z] of [[-9, 2], [-3, 2], [3, 2], [9, 2],
+                          [-7.5, -5], [-2.5, -5], [2.5, -5], [7.5, -5]]) {
+      tSpawns.push({ x: x, y: 0, z: z, yaw: dummyYaw });
+    }
+
+    return {
+      id: 'test', test: true,
+      solids: tSolids,
+      platforms: [],
+      links: [],
+      spawns: tSpawns,
+      bounds: bounds,
+      levels: [0],
+      consts: { W: W, H0: H0, SLAB: SLAB, F1: F1, H1: H1, ROOF: ROOF },
+      actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
+    };
+  }
+
+  return { main: buildMainMap(), test: buildTestMap() };
 });
 </script>
 <script>/* ===== bots.js ===== */
@@ -1865,7 +1981,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 4;
+  var VERSION = 5;
   var MAX_PLAYERS = 10;
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
@@ -2123,7 +2239,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       return result(false, null, 'unknown weapon');
     }
     if (!Number.isSafeInteger(message.fireSeq) || message.fireSeq < 0 ||
-        !Number.isSafeInteger(message.reloadSeq) || message.reloadSeq < 0) {
+        !Number.isSafeInteger(message.reloadSeq) || message.reloadSeq < 0 ||
+        (message.nadeSeq !== undefined &&
+         (!Number.isSafeInteger(message.nadeSeq) || message.nadeSeq < 0))) {
       return result(false, null, 'action counters must be non-negative safe integers');
     }
 
@@ -2143,7 +2261,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       yaw: wrapAngle(message.yaw),
       pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),
       weapon: message.weapon,
-      reloadSeq: message.reloadSeq
+      reloadSeq: message.reloadSeq,
+      nadeSeq: message.nadeSeq === undefined ? 0 : message.nadeSeq
     }, null);
   }
 
@@ -2276,6 +2395,21 @@ const AI  = globalThis.PASTEL_ITO_AI;
 
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');
+
+/* Hidden testing tools: ?map=test loads the simple arena from mapspec.js.
+   ?testBots=active switches the default immobile dummies for normal AI bots;
+   ?testCount=0..10 chooses how many bots exist. */
+const TEST_MODE = !!MAP.test;
+function parseTestBotCount() {
+  const raw = QS.get('testCount');
+  if (raw === null) return 8;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 8;
+}
+const TEST_CFG = {
+  staticBots: QS.get('testBots') !== 'active',
+  botCount: parseTestBotCount()
+};
 
 /* ---------- fatal error surface (a blank pastel screen tells us nothing) */
 function fatal(msg) {
@@ -2892,6 +3026,7 @@ function windowPanel(B, o) {
 
 /* ---------------------------------------------------------------- */
 function buildWorld() {
+  if (MAP.test) return buildTestWorld();
   const B = new GeoBuilder();
   const grp = new THREE.Group();
 
@@ -3463,6 +3598,72 @@ function updateMagic(t) {
   }
 }
 
+/* =====================================================================
+   TEST ARENA
+   Renders the simple test map without any of the main town's bespoke
+   dressing (houses, bus, truck, tower...). Those are all placed with
+   hard-coded coordinates, so drawing them over a different collision
+   layout would show scenery the player cannot touch.
+   ===================================================================== */
+function drawTestSolid(B, s) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  switch (s.mat) {
+    case 'perimeter': {
+      B.box(s.min, s.max, C(PAL.perimeter), { top: C(0xe9e2f2) });
+      B.box([x0 - 0.12, y1, z0 - 0.12], [x1 + 0.12, y1 + 0.18, z1 + 0.12], C(0xfff6ec));
+      B.box([x0 - 0.04, 0, z0 - 0.04], [x1 + 0.04, 0.34, z1 + 0.04], Cx(PAL.perimeter, 0.93), { noEdge: true });
+      break;
+    }
+    case 'crate':
+      bevelBox(B, s.min, s.max, C(PAL.crate), 0.11, { top: C(PAL.crateTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(0xffbf9a), { noEdge: true });
+      break;
+    case 'stair':
+      B.box(s.min, s.max, C(PAL.stair), { top: C(0xfaece0) }); break;
+    default:
+      B.box(s.min, s.max, C(PAL.slab), { top: C(0xfdf3ea) });
+  }
+}
+
+function buildTestWorld() {
+  const B = new GeoBuilder();
+  const grp = new THREE.Group();
+  const BND = MAP.bounds;
+
+  B.box([-600, -1.2, -600], [600, -0.03, 600], C(PAL.sandDeep), { top: C(PAL.sand), noEdge: true });
+  B.box([BND.minX, -0.03, BND.minZ], [BND.maxX, 0.0, BND.maxZ], C(0xf1e6d5), { top: C(0xfff3e4), noEdge: true });
+
+  // 2m reference grid so distances are readable at a glance
+  for (let x = BND.minX + 2; x < BND.maxX; x += 2)
+    B.box([x - 0.025, 0.004, BND.minZ], [x + 0.025, 0.006, BND.maxZ], C(0xd9cfe4), { noEdge: true });
+  for (let z = BND.minZ + 2; z < BND.maxZ; z += 2)
+    B.box([BND.minX, 0.004, z - 0.025], [BND.maxX, 0.006, z + 0.025], C(0xd9cfe4), { noEdge: true });
+
+  // spawn[0] is the player pad (blue), the rest are dummy pads (pink)
+  for (let i = 0; i < MAP.spawns.length; i++) {
+    const sp = MAP.spawns[i];
+    const col = C(i === 0 ? 0xa8dcf0 : 0xffb7c5);
+    B.box([sp.x - 0.55, 0.007, sp.z - 0.55], [sp.x + 0.55, 0.012, sp.z + 0.55], col, { noEdge: true });
+  }
+
+  for (const s of MAP.solids) drawTestSolid(B, s);
+
+  const mesh = B.mesh();
+  const lines = B.lines(0.42);
+  grp.add(mesh);
+  if (lines) grp.add(lines);
+  scene.add(grp);
+  WORLD.group = grp;
+  WORLD.staticMesh = mesh;
+  WORLD.chunks = [mesh];
+
+  WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
+  buildDustMotes();
+  return grp;
+}
+
 function buildMannequins() {
   const spots = [
     [-8.5, -5.9, 0.3], [1.2, -5.9, -0.6], [-14.5, -8.5, 1.2], [6.2, -9.4, 2.4],
@@ -3995,7 +4196,9 @@ const VM = {
   sprint: 0,
   landDip: 0,
   ads: 0,
-  crouch: 0
+  crouch: 0,
+  throwT: 0,
+  throwDur: 0.34
 };
 
 function vmSetWeapon(id, instant) {
@@ -4048,6 +4251,7 @@ function updateViewmodel(dt, st) {
   VM.landDip = damp(VM.landDip, 0, 9, dt);
   if (VM.swapT > 0) VM.swapT = Math.max(0, VM.swapT - dt);
   if (VM.reloadT > 0) VM.reloadT = Math.max(0, VM.reloadT - dt);
+  if (VM.throwT > 0) VM.throwT = Math.max(0, VM.throwT - dt);
 
   const g = vmGuns[VM.cur];
   if (!g) return;
@@ -4076,6 +4280,12 @@ function updateViewmodel(dt, st) {
   // sprint: gun swings across and down
   py -= VM.sprint * 0.10; px += VM.sprint * 0.03; pz += VM.sprint * 0.02;
   ry += VM.sprint * 0.78; rx += VM.sprint * 0.34; rz -= VM.sprint * 0.30;
+  // overhand grenade toss: the gun drops out of the way and comes back up
+  if (VM.throwT > 0) {
+    const lift = Math.sin((1 - VM.throwT / VM.throwDur) * Math.PI);
+    py -= lift * 0.20; px += lift * 0.035; pz += lift * 0.04;
+    rx += lift * 0.55; rz -= lift * 0.42;
+  }
   // crouch: settle the gun a touch lower
   py -= VM.crouch * 0.035; px -= VM.crouch * 0.012;
 
@@ -4111,6 +4321,61 @@ function updateViewmodel(dt, st) {
     vmFlash.visible = false;
     vmLight.intensity = damp(vmLight.intensity, 0, 20, dt);
   }
+}
+
+/* =====================================================================
+   GRENADES — pastel pineapple + shared geometry/materials
+   ===================================================================== */
+const GRENADE = {
+  carry: 2,
+  cooldown: 0.72,
+  fuse: 1.9,
+  radius: 6.2,
+  maxDmg: 115,
+  minDmg: 14,
+  selfMul: 0.7,
+  throwSpeed: 17.0,
+  upBias: 3.3,
+  gravity: 19.0,
+  bounce: 0.38,
+  friction: 0.86,
+  groundDrag: 3.4,
+  restSpeed: 0.35,
+  physRadius: 0.12,
+  ghostGrace: 1.25
+};
+
+let _nadeRes = null;
+function nadeResources() {
+  if (_nadeRes) return _nadeRes;
+  _nadeRes = {
+    body: new THREE.SphereGeometry(GRENADE.physRadius, 14, 10),
+    band: new THREE.TorusGeometry(0.118, 0.018, 6, 18),
+    cap: new THREE.CylinderGeometry(0.045, 0.058, 0.075, 9),
+    fuse: new THREE.BoxGeometry(0.032, 0.085, 0.032),
+    bodyMat: toonMat({ color: 0xffb7c5 }),
+    bandMat: toonMat({ color: 0xfff8f0 }),
+    darkMat: toonMat({ color: 0x6b5f80 })
+  };
+  return _nadeRes;
+}
+
+function makeGrenadeMesh() {
+  const r = nadeResources();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(r.body, r.bodyMat);
+  body.castShadow = true;
+  g.add(body);
+  const band = new THREE.Mesh(r.band, r.bandMat);
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+  const cap = new THREE.Mesh(r.cap, r.darkMat);
+  cap.position.y = GRENADE.physRadius - 0.005;
+  g.add(cap);
+  const fuse = new THREE.Mesh(r.fuse, r.bandMat);
+  fuse.position.y = GRENADE.physRadius + 0.045;
+  g.add(fuse);
+  return g;
 }
 </script>
 <script>/* ===== src/50-actors.js ===== */
@@ -4453,7 +4718,8 @@ function animateCharacter(ch, a, dt, t) {
    ===================================================================== */
 
 const FX = {
-  conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0
+  conf: null, spark: null, tracers: [], tracerI: 0, rings: [], shake: 0, shakeV: 0,
+  booms: [], boomLight: null, boomT: 0
 };
 let FX_CONF_TEX = null, FX_SPARK_TEX = null;
 
@@ -4597,6 +4863,18 @@ function initFX() {
     m.visible = false; scene.add(m);
     FX.rings.push({ mesh: m, t: 0, dur: 0.3 });
   }
+  // grenade explosion: additive flash sphere + one shared point light
+  const bg = new THREE.SphereGeometry(1, 14, 10);
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({
+      color: C(0xfff0c0), transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false
+    }));
+    m.visible = false; scene.add(m);
+    FX.booms.push({ mesh: m, t: 0, dur: 0.28 });
+  }
+  FX.boomLight = new THREE.PointLight(C(0xffd9a8), 0, 14, 2);
+  scene.add(FX.boomLight);
 }
 
 const CONFETTI = [0xffb7c5, 0xa8dcf0, 0xb8f2d8, 0xd4c5f9, 0xffefa8, 0xffd3b6, 0xffffff];
@@ -4670,6 +4948,50 @@ function fxSpawnPuff(x, y, z, color) {
            Math.cos(a) * s, rand(0.5, 2.5), Math.sin(a) * s, rand(0.3, 0.7), color || C(0xffffff));
   }
 }
+
+/* Grenade detonation: pastel confetti + hot sparks + shock rings + flash. */
+function fxExplosion(x, y, z, color) {
+  const warm = C(color || 0xffd9a8);
+  const confN = fxEmitCount(46, 18);
+  for (let i = 0; i < confN; i++) {
+    const a = rand(0, TAU), up = rand(0.05, 1.2), s = rand(3.5, 11);
+    psEmit(FX.conf, x, y + 0.12, z,
+           Math.cos(a) * Math.cos(up) * s, Math.sin(up) * s + 1.2, Math.sin(a) * Math.cos(up) * s,
+           rand(0.6, 1.4), i % 3 === 0 ? warm : C(pick(CONFETTI)));
+  }
+  const sparkN = fxEmitCount(32, 12);
+  for (let i = 0; i < sparkN; i++) {
+    const a = rand(0, TAU), e = rand(-0.15, 1.05), s = rand(4, 14);
+    psEmit(FX.spark, x, y + 0.12, z,
+           Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 2, Math.sin(a) * Math.cos(e) * s,
+           rand(0.25, 0.6), C(i % 2 ? 0xfff2cc : 0xffb7c5));
+  }
+  fxRing(x, Math.max(0.06, y - 0.08), z, 0, 1, 0, warm, 3.0);
+  fxRing(x, y, z, 0, 1, 0, C(0xffffff), 1.6);
+
+  let slot = FX.booms[0];
+  for (const b of FX.booms) if (b.t <= 0) { slot = b; break; }
+  if (slot) {
+    slot.t = slot.dur;
+    slot.mesh.position.set(x, y + 0.1, z);
+    slot.mesh.scale.setScalar(0.4);
+    slot.mesh.material.opacity = 0.8;
+    slot.mesh.material.color.copy(warm);
+    slot.mesh.visible = true;
+  }
+  if (FX.boomLight) {
+    FX.boomLight.position.set(x, y + 0.7, z);
+    FX.boomT = 1;
+  }
+}
+
+/* World-side boom shared by the host simulation and guest event replay. */
+function fxNadeBoom(x, y, z) {
+  fxExplosion(x, y, z, 0xffd9a8);
+  SFX.explode(x, y, z);
+  const d = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  fxShake(clamp(0.9 - d / 16, 0, 0.65));
+}
 function fxShake(amount) { FX.shakeV += amount; }
 
 function updateFX(dt) {
@@ -4688,6 +5010,19 @@ function updateFX(dt) {
     r.mesh.scale.setScalar((r.s0 || 1) * (1 + u * 2.6));
     r.mesh.material.opacity = (1 - u) * 0.85;
     if (r.t <= 0) r.mesh.visible = false;
+  }
+  for (const b of FX.booms) {
+    if (b.t <= 0) continue;
+    b.t -= dt;
+    const u = 1 - clamp(b.t / b.dur, 0, 1);
+    const fade = 1 - u;
+    b.mesh.scale.setScalar(0.4 + u * 3.0);
+    b.mesh.material.opacity = fade * fade * 0.8;
+    if (b.t <= 0) b.mesh.visible = false;
+  }
+  if (FX.boomLight) {
+    if (FX.boomT > 0) FX.boomT = Math.max(0, FX.boomT - dt / 0.4);
+    FX.boomLight.intensity = FX.boomT * FX.boomT * 1.7;
   }
   FX.shakeV *= Math.exp(-9 * dt);
   FX.shake = FX.shakeV;
@@ -4809,6 +5144,9 @@ const SFX = {
   spawn() { this.tone(300, 900, 0.20, 0.20, 'sine'); this.tone(600, 1500, 0.22, 0.10, 'sine', null, 0, 0, 0.05); },
   swap() { this.noise(0.05, 1200, 2.5, 0.16, null); },
   empty() { this.noise(0.035, 2600, 4, 0.14, null); },
+  nadeThrow(x, y, z) { this.noise(0.18, 720, 1.1, 0.16, x, y, z, 'bandpass'); this.tone(430, 170, 0.16, 0.10, 'triangle', x, y, z); },
+  nadeBounce(x, y, z) { this.noise(0.06, 300, 1.4, 0.15, x, y, z, 'lowpass'); this.tone(190, 95, 0.06, 0.07, 'triangle', x, y, z); },
+  explode(x, y, z) { this.noise(0.55, 150, 0.6, 0.62, x, y, z, 'lowpass'); this.noise(0.20, 900, 0.5, 0.28, x, y, z, 'bandpass'); this.tone(150, 36, 0.52, 0.42, 'triangle', x, y, z); },
   ui() { this.tone(520, 900, 0.09, 0.18, 'sine'); },
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.4, 0.2, 'sine', null, 0, 0, i * 0.12)); }
 };
@@ -4836,7 +5174,8 @@ const G = {
   actors: [], player: null, nav: null, aiOK: false, aiErr: null,
   time: 0, started: false, over: false, paused: false,
   winner: null, frozen: false, hintT: 0,
-  fixedAcc: 0, tick: 0
+  fixedAcc: 0, tick: 0,
+  nades: [], nadeSeq: 0
 };
 
 /* =====================================================================
@@ -4862,12 +5201,14 @@ function makeActor(opts) {
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
+    nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
     lastHitBy: null, lastHitT: -99, shield: 0,
     brain: null, char: null, plate: null, blob: null, bubble: null, state: 'idle',
     netInput: null, netTarget: null, lastInputSeq: -1,
-    lastFireSeq: 0, lastReloadSeq: 0
+    lastFireSeq: 0, lastReloadSeq: 0, lastNadeSeq: 0,
+    static: !!opts.static, pad: null
   };
   const w = WBY[a.weapon];
   a.ammo = w.mag; a.reserve = w.reserve;
@@ -4921,7 +5262,8 @@ function detachActor(a) {
 }
 
 function respawnActor(a, instant) {
-  const sp = pickSpawn(G.actors, a.id);
+  const sp = a.pad ? a.pad
+    : (TEST_MODE && a.isPlayer && MAP.spawns[0] ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
   a.pos.x = sp.x; a.pos.y = sp.y; a.pos.z = sp.z;
   a.vel.x = a.vel.y = a.vel.z = 0;
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
@@ -4930,10 +5272,11 @@ function respawnActor(a, instant) {
   a.health = a.maxHealth; a.alive = true; a.ads = false;
   a.crouched = false; a.crouch = 0; a.slideT = 0;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
-  a.shield = CFG.spawnShield;
+  a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
   a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
   if (a.plate) drawPlate(a.plate, a.name, a.health, a.maxHealth, a.colors.body);
@@ -4946,10 +5289,12 @@ function respawnActor(a, instant) {
    SETUP
    ===================================================================== */
 function setupMatch() {
+  clearGrenades();
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
   G.time = 0; G.tick = 0; G.over = false; G.winner = null;
+  G.nadeSeq = 0;
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
@@ -4985,18 +5330,23 @@ function setupMatch() {
     G.actors.push(h);
   }
 
-  const botCount = typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots;
+  const botCount = TEST_MODE ? TEST_CFG.botCount
+    : (typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots);
+  const dummyPads = MAP.spawns.slice(1);
   for (let i = 0; i < botCount; i++) {
     const col = BOT_COLORS[i % BOT_COLORS.length];
+    const isDummy = TEST_MODE && TEST_CFG.staticBots;
     const b = makeActor({
       name: col.name.toUpperCase(),
       netId: 'bot-' + (i + 1),
       controller: 'bot',
       colors: col,
       weapon: guns[i % guns.length],
-      skill: skills[i % skills.length]
+      skill: skills[i % skills.length],
+      static: isDummy
     });
-    if (G.aiOK) {
+    if (isDummy && dummyPads.length) b.pad = dummyPads[i % dummyPads.length];
+    if (G.aiOK && !isDummy) {
       try { b.brain = AI.createBrain({ id: b.id, seed: 1000 + i * 77, skill: b.skill }); }
       catch (e) { b.brain = null; G.aiErr = String(e); }
     }
@@ -5164,7 +5514,7 @@ function applyDamage(target, dmg, from, head, hx, hy, hz) {
   target.lastHitT = G.time;
   if (target.plate) drawPlate(target.plate, target.name, Math.max(0, target.health), target.maxHealth, target.colors.body);
 
-  if (from && from.isPlayer) {
+  if (from && from.isPlayer && from !== target) {
     SFX.hit(head);
     showHitmarker(head);
     addFloater(head ? Math.round(dmg) + '!' : String(Math.round(dmg)), hx, hy, hz,
@@ -5173,7 +5523,7 @@ function applyDamage(target, dmg, from, head, hx, hy, hz) {
   if (target.isPlayer) {
     SFX.hurt();
     flashDamage();
-    if (from) addDamageDir(from);
+    if (from && from !== target) addDamageDir(from);
     fxShake(0.18);
   }
   if (typeof netOnAuthoritativeDamage === 'function')
@@ -5227,12 +5577,235 @@ function endMatch(winner) {
 }
 
 /* =====================================================================
+   GRENADES
+   Inventory refills on respawn. Throws are simulated by whoever owns the
+   authoritative world (solo/host); guests replay throw/boom events as
+   visual-only ghosts and receive damage through the normal damage events.
+   ===================================================================== */
+function clearGrenades() {
+  for (const n of G.nades) if (n.mesh) scene.remove(n.mesh);
+  G.nades.length = 0;
+}
+
+function tryThrowGrenade(a) {
+  if (!a || !a.alive) return false;
+  if (a.nadeCd > 0) return false;
+  if (a.nades <= 0) {
+    if (a.isPlayer) { SFX.empty(); a.nadeCd = 0.25; }
+    return false;
+  }
+  a.nades--;
+  a.nadeCd = GRENADE.cooldown;
+  a.aiming = true;
+  a.shield = 0;                       // throwing drops your own bubble
+  if (a.isPlayer) {
+    VM.throwT = VM.throwDur;
+    SFX.nadeThrow();
+  }
+  spawnGrenade(a);
+  return true;
+}
+
+function spawnGrenade(a) {
+  const cp = Math.cos(a.aimPitch), sp = Math.sin(a.aimPitch);
+  const dx = Math.sin(a.aimYaw) * cp, dz = Math.cos(a.aimYaw) * cp;
+  const ex = a.pos.x, ey = actorEye(a) - 0.16, ez = a.pos.z;
+  let ox = ex + dx * 0.42, oy = ey + sp * 0.42 + 0.05, oz = ez + dz * 0.42;
+  /* Pull the release point in if the player is hugging a wall, so the
+     grenade never starts inside geometry. */
+  const wall = raycastMap(ex, ey, ez, dx, sp, dz, 0.5);
+  if (wall) {
+    const t = Math.max(0.04, wall.dist - 0.15);
+    ox = ex + dx * t; oy = ey + sp * t; oz = ez + dz * t;
+  }
+  oy = Math.max(GRENADE.physRadius, oy);
+  const n = {
+    nid: ++G.nadeSeq,
+    owner: a,
+    pos: { x: ox, y: oy, z: oz },
+    vel: {
+      x: dx * GRENADE.throwSpeed + a.vel.x * 0.45,
+      y: sp * GRENADE.throwSpeed + GRENADE.upBias + Math.max(0, a.vel.y) * 0.3,
+      z: dz * GRENADE.throwSpeed + a.vel.z * 0.45
+    },
+    fuse: GRENADE.fuse, age: 0, ghost: false, sleeping: false,
+    mesh: makeGrenadeMesh(),
+    spinX: rand(-7, 7), spinZ: rand(-7, 7)
+  };
+  n.mesh.position.set(n.pos.x, n.pos.y, n.pos.z);
+  n.mesh.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+  scene.add(n.mesh);
+  G.nades.push(n);
+  if (typeof netOnAuthoritativeNadeThrow === 'function') netOnAuthoritativeNadeThrow(n);
+  return n;
+}
+
+function spawnGhostGrenade(nid, at, vel) {
+  if (!Array.isArray(at) || !Array.isArray(vel)) return null;
+  for (const old of G.nades) if (old.ghost && old.nid === nid) return old;
+  const n = {
+    nid: nid, owner: null,
+    pos: { x: at[0], y: at[1], z: at[2] },
+    vel: { x: vel[0], y: vel[1], z: vel[2] },
+    fuse: GRENADE.fuse, age: 0, ghost: true, sleeping: false,
+    mesh: makeGrenadeMesh(),
+    spinX: rand(-7, 7), spinZ: rand(-7, 7)
+  };
+  n.mesh.position.set(n.pos.x, n.pos.y, n.pos.z);
+  n.mesh.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+  scene.add(n.mesh);
+  G.nades.push(n);
+  return n;
+}
+
+function removeGrenade(n) {
+  const i = G.nades.indexOf(n);
+  if (i >= 0) G.nades.splice(i, 1);
+  if (n.mesh) { scene.remove(n.mesh); n.mesh = null; }
+}
+
+function detonateGhostGrenade(nid, at) {
+  let target = null;
+  for (const n of G.nades) if (n.ghost && n.nid === nid) { target = n; break; }
+  if (target) removeGrenade(target);
+  fxNadeBoom(at[0], at[1], at[2]);
+}
+
+function explodeGrenade(n) {
+  removeGrenade(n);
+  const x = n.pos.x, y = Math.max(0.1, n.pos.y), z = n.pos.z;
+  if (typeof netOnAuthoritativeNadeBoom === 'function') netOnAuthoritativeNadeBoom(n);
+  fxNadeBoom(x, y, z);
+  for (const a of G.actors.slice()) {
+    if (!a.alive) continue;
+    const cy = a.pos.y + 0.9;
+    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
+    if (d > GRENADE.radius) continue;
+    if (d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
+    const k = 1 - d / GRENADE.radius;
+    let dmg = GRENADE.minDmg + (GRENADE.maxDmg - GRENADE.minDmg) * k;
+    if (a === n.owner) dmg *= GRENADE.selfMul;
+    applyDamage(a, Math.max(1, Math.round(dmg)), n.owner, false, a.pos.x, cy, a.pos.z);
+  }
+}
+
+/* Sphere vs map AABBs with a few substeps so fast throws can't tunnel.
+   Deterministic: host and guest ghosts start from the same rounded event. */
+function nadeStepPhysics(n, dt) {
+  if (n.sleeping) return;
+  const r = GRENADE.physRadius;
+  let grounded = false;
+  const substeps = Math.min(4, Math.max(1,
+    Math.ceil(Math.hypot(n.vel.x, n.vel.y, n.vel.z) * dt / 0.2)));
+  const h = dt / substeps;
+
+  for (let step = 0; step < substeps; step++) {
+    const v = n.vel, p = n.pos;
+    v.y -= GRENADE.gravity * h;
+    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
+
+    grounded = false;
+    if (p.y < r) {
+      p.y = r;
+      if (v.y < 0) {
+        const impact = -v.y;
+        v.y = impact > 1.5 ? impact * GRENADE.bounce : 0;
+        if (impact > 3.2) SFX.nadeBounce(p.x, p.y, p.z);
+        v.x *= 0.82; v.z *= 0.82;
+        grounded = Math.abs(v.y) <= 0.01;
+      } else {
+        grounded = true;
+      }
+    }
+
+    for (let k = 0; k < SOLIDS.length; k++) {
+      const s = SOLIDS[k];
+      const cx = clamp(p.x, s.min[0], s.max[0]);
+      const cy = clamp(p.y, s.min[1], s.max[1]);
+      const cz = clamp(p.z, s.min[2], s.max[2]);
+      const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= r * r) continue;
+
+      let nx, ny, nz, pen;
+      if (d2 > 1e-10) {
+        const d = Math.sqrt(d2);
+        nx = dx / d; ny = dy / d; nz = dz / d;
+        pen = r - d;
+      } else {
+        const dMinX = p.x - s.min[0], dMaxX = s.max[0] - p.x;
+        const dMinY = p.y - s.min[1], dMaxY = s.max[1] - p.y;
+        const dMinZ = p.z - s.min[2], dMaxZ = s.max[2] - p.z;
+        let best = dMinX; nx = -1; ny = 0; nz = 0;
+        if (dMaxX < best) { best = dMaxX; nx = 1; ny = 0; nz = 0; }
+        if (dMinY < best) { best = dMinY; nx = 0; ny = -1; nz = 0; }
+        if (dMaxY < best) { best = dMaxY; nx = 0; ny = 1; nz = 0; }
+        if (dMinZ < best) { best = dMinZ; nx = 0; ny = 0; nz = -1; }
+        if (dMaxZ < best) { best = dMaxZ; nx = 0; ny = 0; nz = 1; }
+        pen = r + best;
+      }
+      p.x += nx * pen; p.y += ny * pen; p.z += nz * pen;
+
+      const vn = v.x * nx + v.y * ny + v.z * nz;
+      if (vn < 0) {
+        const j = -(1 + GRENADE.bounce) * vn;
+        v.x += nx * j; v.y += ny * j; v.z += nz * j;
+        v.x *= GRENADE.friction; v.y *= GRENADE.friction; v.z *= GRENADE.friction;
+        if (ny > 0.5) grounded = true;
+        if (-vn > 3.2) SFX.nadeBounce(p.x, p.y, p.z);
+      } else if (ny > 0.5) {
+        grounded = true;
+      }
+    }
+
+    const B = MAP.bounds;
+    if (p.x < B.minX + r) { p.x = B.minX + r; if (v.x < 0) v.x = -v.x * GRENADE.bounce; }
+    else if (p.x > B.maxX - r) { p.x = B.maxX - r; if (v.x > 0) v.x = -v.x * GRENADE.bounce; }
+    if (p.z < B.minZ + r) { p.z = B.minZ + r; if (v.z < 0) v.z = -v.z * GRENADE.bounce; }
+    else if (p.z > B.maxZ - r) { p.z = B.maxZ - r; if (v.z > 0) v.z = -v.z * GRENADE.bounce; }
+  }
+
+  const v = n.vel, p = n.pos;
+  if (grounded) {
+    const drag = Math.exp(-GRENADE.groundDrag * dt);
+    v.x *= drag; v.z *= drag;
+    if (v.y !== 0) v.y = 0;
+    if (Math.hypot(v.x, v.z) < GRENADE.restSpeed) {
+      v.x = 0; v.z = 0; n.sleeping = true;
+    }
+  }
+  if (n.mesh) {
+    n.mesh.position.set(p.x, p.y, p.z);
+    if (!n.sleeping) {
+      const spin = Math.min(Math.hypot(v.x, v.y, v.z), 22);
+      n.mesh.rotation.x += n.spinX * dt * (0.35 + spin * 0.12);
+      n.mesh.rotation.z += n.spinZ * dt * (0.35 + spin * 0.12);
+    }
+  }
+}
+
+function stepGrenades(dt) {
+  for (let i = G.nades.length - 1; i >= 0; i--) {
+    const n = G.nades[i];
+    nadeStepPhysics(n, dt);
+    if (n.ghost) {
+      n.age += dt;
+      if (n.age > GRENADE.fuse + GRENADE.ghostGrace) removeGrenade(n);
+      continue;
+    }
+    n.fuse -= dt;
+    if (n.fuse <= 0) explodeGrenade(n);
+  }
+}
+
+/* =====================================================================
    PLAYER INPUT
    ===================================================================== */
 const KEY = {};
 const IN = {
   lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
-  fireSeq: 0, reloadSeq: 0, slideReq: false, lastCPressAt: -Infinity
+  fireSeq: 0, reloadSeq: 0, nadeSeq: 0, nadeReq: false,
+  slideReq: false, lastCPressAt: -Infinity
 };
 let mouseSens = 0.0021;
 
@@ -5242,6 +5815,10 @@ function initInput() {
     KEY[e.code] = true;
     if (!G.started) return;
     if (e.code === 'KeyR' && !e.repeat) { IN.reloadSeq++; tryReload(G.player); }
+    if (e.code === 'KeyG' && !e.repeat && !G.paused && !G.over && G.player && G.player.alive) {
+      IN.nadeSeq++;
+      IN.nadeReq = true;
+    }
     if (e.code === 'KeyC' && !e.repeat && !G.paused && !G.over && G.player && G.player.alive) {
       const now = performance.now();
       if (now - IN.lastCPressAt <= SLIDE.doubleTap * 1000) {
@@ -5338,6 +5915,7 @@ function stepPlayer(a, dt) {
     a.ads = false;
     a.slideT = 0;
     IN.slideReq = false;
+    IN.nadeReq = false;
     if (typeof netIsGuest === 'function' && netIsGuest()) return;
     a.respawnT -= dt;
     if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
@@ -5417,6 +5995,7 @@ function stepPlayer(a, dt) {
 
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
+  if (a.nadeCd > 0) a.nadeCd = Math.max(0, a.nadeCd - dt);
   a.aiming = firing || (!sprinting && spd < 4.5);
 
   if (firing && !sprinting) {
@@ -5425,6 +6004,12 @@ function stepPlayer(a, dt) {
     else if (!IN._heldSemi) { if (fireWeapon(a)) IN._heldSemi = true; }
   }
   if (!firing) IN._heldSemi = false;
+  if (acceptsInput && IN.nadeReq) {
+    IN.nadeReq = false;
+    /* Guests don't own the world: the host throws from the nadeSeq edge
+       carried in our input packet and echoes a visual back. */
+    if (!(typeof netIsGuest === 'function' && netIsGuest())) tryThrowGrenade(a);
+  }
   syncPlayerAmmoStore();
 }
 
@@ -5444,6 +6029,9 @@ function switchRemoteWeapon(a, id) {
    This intentionally mirrors local movement, but omits camera/viewmodel UI. */
 function stepRemotePlayer(a, dt) {
   if (!a.alive) {
+    /* Ack any grenade tap that landed while dead so it can't fire off by
+       itself the instant this player respawns. */
+    if (a.netInput && a.netInput.nadeSeq > a.lastNadeSeq) a.lastNadeSeq = a.netInput.nadeSeq;
     a.respawnT -= dt;
     if (a.respawnT <= 0) {
       respawnActor(a);
@@ -5455,7 +6043,7 @@ function stepRemotePlayer(a, dt) {
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
     fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false, crouch: false,
-    fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
+    fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq, nadeSeq: a.lastNadeSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
   a.crouched = !!it.crouch;
@@ -5468,6 +6056,10 @@ function stepRemotePlayer(a, dt) {
   if (it.reloadSeq > a.lastReloadSeq) {
     a.lastReloadSeq = it.reloadSeq;
     tryReload(a);
+  }
+  if (it.nadeSeq > a.lastNadeSeq) {
+    a.lastNadeSeq = it.nadeSeq;
+    tryThrowGrenade(a);
   }
 
   const fwd = clamp(it.fwd || 0, -1, 1);
@@ -5494,6 +6086,7 @@ function stepRemotePlayer(a, dt) {
   a.onGround = res.onGround;
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
+  if (a.nadeCd > 0) a.nadeCd = Math.max(0, a.nadeCd - dt);
 
   const spd = Math.hypot(a.vel.x, a.vel.z);
   a.aiming = !!it.fire || (!sprinting && spd < 4.5);
@@ -5522,6 +6115,26 @@ const _viewSelf = { id: 0, pos: null, vel: null, yaw: 0, pitch: 0, health: 0, ma
                     ammo: 0, magSize: 0, reserve: 0, onGround: false, reloading: false };
 const _viewOthers = [];
 const _view = { time: 0, nav: null, rng: rng, self: _viewSelf, actors: _viewOthers, canSee: canSee };
+
+/* Test-map dummy: stays on its pad, never shoots, turns to face the
+   player so hitboxes and health bars are easy to read, and respawns on
+   the same pad after it is killed. */
+function stepStaticBot(a, dt) {
+  if (!a.alive) {
+    a.respawnT -= dt;
+    if (a.respawnT <= 0) { respawnActor(a); if (a.plate) a.plate.sprite.visible = true; }
+    return;
+  }
+  a.vel.x = 0; a.vel.y = 0; a.vel.z = 0;
+  a.onGround = true;
+  a.aiming = false;
+  a.ads = false;
+  const p = G.player;
+  if (p && p.alive) {
+    a.aimYaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z);
+    a.aimPitch = 0;
+  }
+}
 
 function stepBot(a, dt) {
   if (!a.alive) {
@@ -5591,9 +6204,11 @@ function simulate(dt) {
     } else if (a.controller === 'remote') {
       stepRemotePlayer(a, dt);
     } else if (a.controller === 'bot') {
-      stepBot(a, dt);
+      if (a.static) stepStaticBot(a, dt);
+      else stepBot(a, dt);
     }
   }
+  stepGrenades(dt);
 
   // mannequins settle back upright after being shot
   for (const m of WORLD.mannequins) {
@@ -5628,6 +6243,8 @@ function startMatch() {
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
   IN.slideReq = false; IN.lastCPressAt = -Infinity;
+  IN.nadeReq = false; IN.nadeSeq = 0;
+  VM.throwT = 0;
   vmSetWeapon('smg', true);
   document.getElementById('play').textContent = 'Partida con bots';
   const again = document.getElementById('again');
@@ -6083,6 +6700,10 @@ function netResetTransport() {
 }
 
 function netConnect(kind, requestedRoom) {
+  if (TEST_MODE) {
+    netStatus('El mapa de pruebas solo funciona en partida local.', 'error');
+    return;
+  }
   if (!NETP || typeof WebSocket !== 'function') {
     netStatus('Este navegador no admite multijugador.', 'error');
     return;
@@ -6491,6 +7112,7 @@ function netPackActor(a) {
     weapon: a.weapon,
     ammo: a.ammo,
     reserve: a.reserve,
+    nades: Math.max(0, Math.floor(a.nades || 0)),
     reloadT: netRound(a.reloadT),
     kills: a.kills,
     deaths: a.deaths,
@@ -6549,6 +7171,7 @@ function netFrame(now) {
     aim: active && !!IN.aiming,
     fireSeq: IN.fireSeq,
     reloadSeq: IN.reloadSeq,
+    nadeSeq: IN.nadeSeq,
     yaw: p.yaw,
     pitch: p.pitch,
     weapon: p.weapon
@@ -6590,6 +7213,7 @@ function netValidActorState(s) {
     netFiniteIn(s.deathT, 0, 60) && netFiniteIn(s.respawnT, 0, 60) &&
     netFiniteIn(s.shield, 0, 60) && !!WBY[s.weapon] &&
     netSafeCount(s.ammo) && netSafeCount(s.reserve) &&
+    netSafeCount(s.nades) &&
     netFiniteIn(s.reloadT, 0, 60) &&
     netSafeCount(s.kills) && netSafeCount(s.deaths) &&
     netSafeCount(s.streak) && netSafeCount(s.bestStreak));
@@ -6629,6 +7253,7 @@ function netApplyActorState(a, s, local) {
   a.weapon = WBY[s.weapon] ? s.weapon : a.weapon;
   a.ammo = Math.max(0, Math.floor(s.ammo || 0));
   a.reserve = Math.max(0, Math.floor(s.reserve || 0));
+  a.nades = Math.max(0, Math.floor(s.nades || 0));
   a.reloadT = Math.max(0, s.reloadT || 0);
   a.kills = Math.max(0, Math.floor(s.kills || 0));
   a.deaths = Math.max(0, Math.floor(s.deaths || 0));
@@ -6776,6 +7401,19 @@ function netOnAuthoritativeRespawn(a) {
     color: a.colors.body
   });
 }
+function netOnAuthoritativeNadeThrow(n) {
+  netSendEvent('nade', {
+    from: netActorId(n.owner), nid: n.nid,
+    at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)],
+    vel: [netRound(n.vel.x), netRound(n.vel.y), netRound(n.vel.z)]
+  });
+}
+function netOnAuthoritativeNadeBoom(n) {
+  netSendEvent('boom', {
+    nid: n.nid,
+    at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)]
+  });
+}
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
   netSendEvent('match-over', { winner: netActorId(winner) });
@@ -6832,6 +7470,16 @@ function netValidEvent(e) {
     return netKnownActor(e.actor) && netEventPoint(e.at) &&
       Number.isSafeInteger(e.color) && e.color >= 0 && e.color <= 0xffffff;
   }
+  if (e.kind === 'nade') {
+    return netKnownActor(e.from) && Number.isSafeInteger(e.nid) &&
+      e.nid >= 1 && e.nid <= 1000000000 && netEventPoint(e.at) &&
+      Array.isArray(e.vel) && e.vel.length === 3 &&
+      e.vel.every(component => netFiniteIn(component, -80, 80));
+  }
+  if (e.kind === 'boom') {
+    return Number.isSafeInteger(e.nid) && e.nid >= 1 && e.nid <= 1000000000 &&
+      netEventPoint(e.at);
+  }
   return e.kind === 'match-over' && netKnownActor(e.winner);
 }
 
@@ -6874,7 +7522,7 @@ function netApplyEvent(e) {
   } else if (e.kind === 'shield') {
     if (target && Array.isArray(e.at)) fxShieldHit(target, e.at[0], e.at[1], e.at[2]);
   } else if (e.kind === 'damage') {
-    if (e.from === NET.id && Array.isArray(e.at)) {
+    if (e.from === NET.id && e.target !== NET.id && Array.isArray(e.at)) {
       SFX.hit(!!e.head);
       showHitmarker(!!e.head);
       addFloater(e.head ? Math.round(e.damage) + '!' : String(Math.round(e.damage)),
@@ -6882,11 +7530,11 @@ function netApplyEvent(e) {
     }
     if (e.target === NET.id) {
       SFX.hurt(); flashDamage(); fxShake(0.18);
-      if (from) addDamageDir(from);
+      if (from && e.from !== NET.id) addDamageDir(from);
     }
   } else if (e.kind === 'kill') {
     if (target) addKillFeed(from, target);
-    if (e.from === NET.id && target) {
+    if (e.from === NET.id && e.target !== NET.id && target) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
       if (e.streak >= 3) showHint('¡Racha de ' + e.streak + ' bajas!');
@@ -6895,9 +7543,56 @@ function netApplyEvent(e) {
   } else if (e.kind === 'respawn') {
     if (e.actor === NET.id) return;
     fxSpawnPuff(e.at[0], e.at[1], e.at[2], C(e.color));
+  } else if (e.kind === 'nade') {
+    spawnGhostGrenade(e.nid, e.at, e.vel);
+    if (e.from === NET.id) { VM.throwT = VM.throwDur; SFX.nadeThrow(); }
+    else SFX.nadeThrow(e.at[0], e.at[1], e.at[2]);
+  } else if (e.kind === 'boom') {
+    detonateGhostGrenade(e.nid, e.at);
   } else if (e.kind === 'match-over') {
     netShowRemoteMatchOver(e.winner);
   }
+}
+
+/* Hidden testing tools: shown only while the player name is "usertesting"
+   (case-insensitive). Switching maps reloads with ?map=test so physics,
+   bot nav and the rendered world all boot from the same map spec. */
+const TEST_NAME = 'usertesting';
+function initTestTools() {
+  const name = document.getElementById('playerName');
+  const tools = document.getElementById('testTools');
+  if (!name || !tools) return;
+  const staticBox = document.getElementById('testStaticBots');
+  const countSel = document.getElementById('testCount');
+  const toggle = document.getElementById('testMapToggle');
+  if (staticBox) staticBox.checked = TEST_CFG.staticBots;
+  if (countSel) countSel.value = String(TEST_CFG.botCount);
+  if (toggle) toggle.textContent = TEST_MODE ? 'Volver al mapa normal' : 'Entrar al mapa de pruebas';
+  tools.dataset.mode = TEST_MODE ? 'test' : 'normal';
+
+  const sync = () => {
+    tools.hidden = name.value.trim().toLowerCase() !== TEST_NAME;
+  };
+  name.addEventListener('input', sync);
+  name.addEventListener('change', sync);
+  sync();
+
+  if (toggle) toggle.addEventListener('click', () => {
+    SFX.ui();
+    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
+    const url = new URL(location.href);
+    if (TEST_MODE) {
+      url.searchParams.delete('map');
+      url.searchParams.delete('testBots');
+      url.searchParams.delete('testCount');
+    } else {
+      url.search = '';
+      url.searchParams.set('map', 'test');
+      url.searchParams.set('testBots', staticBox && staticBox.checked ? 'static' : 'active');
+      url.searchParams.set('testCount', countSel ? countSel.value : '8');
+    }
+    location.href = url.toString();
+  });
 }
 
 function initNetworkUI() {
@@ -6908,6 +7603,7 @@ function initNetworkUI() {
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
+  initTestTools();
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
   if (roomInput && invited) roomInput.value = invited;
@@ -7010,6 +7706,7 @@ function initNetworkUI() {
 const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');
 const elReload = $('reloading'), elSlots = $('wslots').children;
+const elNadeRow = $('nadeRow'), elNadeCount = $('nadeCount');
 const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
@@ -7043,6 +7740,10 @@ function updateHUD() {
 
   const order = ['smg', 'shotgun', 'rifle'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
+
+  const nades = p.nades === undefined ? GRENADE.carry : p.nades;
+  if (elNadeCount) elNadeCount.textContent = String(nades);
+  if (elNadeRow) elNadeRow.classList.toggle('empty', nades <= 0);
 
   elScore.textContent = String(p.kills);
   elGoal.textContent = String(CFG.killsToWin);
@@ -7959,6 +8660,7 @@ window.PASTEL_ITO_DEBUG = {
         name: a.name, isPlayer: a.isPlayer, alive: a.alive,
         hp: Math.round(a.health), kills: a.kills, deaths: a.deaths,
         state: a.state, weapon: a.weapon, crouched: !!a.crouched,
+        nades: a.nades,
         pos: [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2)]
       }))
     };

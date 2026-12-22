@@ -14,7 +14,7 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 4;
+  var VERSION = 5;
   var MAX_PLAYERS = 10;
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
@@ -272,7 +272,9 @@
       return result(false, null, 'unknown weapon');
     }
     if (!Number.isSafeInteger(message.fireSeq) || message.fireSeq < 0 ||
-        !Number.isSafeInteger(message.reloadSeq) || message.reloadSeq < 0) {
+        !Number.isSafeInteger(message.reloadSeq) || message.reloadSeq < 0 ||
+        (message.nadeSeq !== undefined &&
+         (!Number.isSafeInteger(message.nadeSeq) || message.nadeSeq < 0))) {
       return result(false, null, 'action counters must be non-negative safe integers');
     }
 
@@ -292,7 +294,8 @@
       yaw: wrapAngle(message.yaw),
       pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),
       weapon: message.weapon,
-      reloadSeq: message.reloadSeq
+      reloadSeq: message.reloadSeq,
+      nadeSeq: message.nadeSeq === undefined ? 0 : message.nadeSeq
     }, null);
   }
 

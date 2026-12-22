@@ -20,7 +20,8 @@ const G = {
   actors: [], player: null, nav: null, aiOK: false, aiErr: null,
   time: 0, started: false, over: false, paused: false,
   winner: null, frozen: false, hintT: 0,
-  fixedAcc: 0, tick: 0
+  fixedAcc: 0, tick: 0,
+  nades: [], nadeSeq: 0
 };
 
 /* =====================================================================
@@ -46,12 +47,14 @@ function makeActor(opts) {
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
+    nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
     lastHitBy: null, lastHitT: -99, shield: 0,
     brain: null, char: null, plate: null, blob: null, bubble: null, state: 'idle',
     netInput: null, netTarget: null, lastInputSeq: -1,
-    lastFireSeq: 0, lastReloadSeq: 0
+    lastFireSeq: 0, lastReloadSeq: 0, lastNadeSeq: 0,
+    static: !!opts.static, pad: null
   };
   const w = WBY[a.weapon];
   a.ammo = w.mag; a.reserve = w.reserve;
@@ -105,7 +108,8 @@ function detachActor(a) {
 }
 
 function respawnActor(a, instant) {
-  const sp = pickSpawn(G.actors, a.id);
+  const sp = a.pad ? a.pad
+    : (TEST_MODE && a.isPlayer && MAP.spawns[0] ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
   a.pos.x = sp.x; a.pos.y = sp.y; a.pos.z = sp.z;
   a.vel.x = a.vel.y = a.vel.z = 0;
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
@@ -114,10 +118,11 @@ function respawnActor(a, instant) {
   a.health = a.maxHealth; a.alive = true; a.ads = false;
   a.crouched = false; a.crouch = 0; a.slideT = 0;
   a.deathT = 0; a.spawnT = 0.45; a.respawnT = 0;
-  a.shield = CFG.spawnShield;
+  a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
   a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
   if (a.plate) drawPlate(a.plate, a.name, a.health, a.maxHealth, a.colors.body);
@@ -130,10 +135,12 @@ function respawnActor(a, instant) {
    SETUP
    ===================================================================== */
 function setupMatch() {
+  clearGrenades();
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
   G.time = 0; G.tick = 0; G.over = false; G.winner = null;
+  G.nadeSeq = 0;
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
@@ -169,18 +176,23 @@ function setupMatch() {
     G.actors.push(h);
   }
 
-  const botCount = typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots;
+  const botCount = TEST_MODE ? TEST_CFG.botCount
+    : (typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots);
+  const dummyPads = MAP.spawns.slice(1);
   for (let i = 0; i < botCount; i++) {
     const col = BOT_COLORS[i % BOT_COLORS.length];
+    const isDummy = TEST_MODE && TEST_CFG.staticBots;
     const b = makeActor({
       name: col.name.toUpperCase(),
       netId: 'bot-' + (i + 1),
       controller: 'bot',
       colors: col,
       weapon: guns[i % guns.length],
-      skill: skills[i % skills.length]
+      skill: skills[i % skills.length],
+      static: isDummy
     });
-    if (G.aiOK) {
+    if (isDummy && dummyPads.length) b.pad = dummyPads[i % dummyPads.length];
+    if (G.aiOK && !isDummy) {
       try { b.brain = AI.createBrain({ id: b.id, seed: 1000 + i * 77, skill: b.skill }); }
       catch (e) { b.brain = null; G.aiErr = String(e); }
     }
@@ -348,7 +360,7 @@ function applyDamage(target, dmg, from, head, hx, hy, hz) {
   target.lastHitT = G.time;
   if (target.plate) drawPlate(target.plate, target.name, Math.max(0, target.health), target.maxHealth, target.colors.body);
 
-  if (from && from.isPlayer) {
+  if (from && from.isPlayer && from !== target) {
     SFX.hit(head);
     showHitmarker(head);
     addFloater(head ? Math.round(dmg) + '!' : String(Math.round(dmg)), hx, hy, hz,
@@ -357,7 +369,7 @@ function applyDamage(target, dmg, from, head, hx, hy, hz) {
   if (target.isPlayer) {
     SFX.hurt();
     flashDamage();
-    if (from) addDamageDir(from);
+    if (from && from !== target) addDamageDir(from);
     fxShake(0.18);
   }
   if (typeof netOnAuthoritativeDamage === 'function')
@@ -411,12 +423,235 @@ function endMatch(winner) {
 }
 
 /* =====================================================================
+   GRENADES
+   Inventory refills on respawn. Throws are simulated by whoever owns the
+   authoritative world (solo/host); guests replay throw/boom events as
+   visual-only ghosts and receive damage through the normal damage events.
+   ===================================================================== */
+function clearGrenades() {
+  for (const n of G.nades) if (n.mesh) scene.remove(n.mesh);
+  G.nades.length = 0;
+}
+
+function tryThrowGrenade(a) {
+  if (!a || !a.alive) return false;
+  if (a.nadeCd > 0) return false;
+  if (a.nades <= 0) {
+    if (a.isPlayer) { SFX.empty(); a.nadeCd = 0.25; }
+    return false;
+  }
+  a.nades--;
+  a.nadeCd = GRENADE.cooldown;
+  a.aiming = true;
+  a.shield = 0;                       // throwing drops your own bubble
+  if (a.isPlayer) {
+    VM.throwT = VM.throwDur;
+    SFX.nadeThrow();
+  }
+  spawnGrenade(a);
+  return true;
+}
+
+function spawnGrenade(a) {
+  const cp = Math.cos(a.aimPitch), sp = Math.sin(a.aimPitch);
+  const dx = Math.sin(a.aimYaw) * cp, dz = Math.cos(a.aimYaw) * cp;
+  const ex = a.pos.x, ey = actorEye(a) - 0.16, ez = a.pos.z;
+  let ox = ex + dx * 0.42, oy = ey + sp * 0.42 + 0.05, oz = ez + dz * 0.42;
+  /* Pull the release point in if the player is hugging a wall, so the
+     grenade never starts inside geometry. */
+  const wall = raycastMap(ex, ey, ez, dx, sp, dz, 0.5);
+  if (wall) {
+    const t = Math.max(0.04, wall.dist - 0.15);
+    ox = ex + dx * t; oy = ey + sp * t; oz = ez + dz * t;
+  }
+  oy = Math.max(GRENADE.physRadius, oy);
+  const n = {
+    nid: ++G.nadeSeq,
+    owner: a,
+    pos: { x: ox, y: oy, z: oz },
+    vel: {
+      x: dx * GRENADE.throwSpeed + a.vel.x * 0.45,
+      y: sp * GRENADE.throwSpeed + GRENADE.upBias + Math.max(0, a.vel.y) * 0.3,
+      z: dz * GRENADE.throwSpeed + a.vel.z * 0.45
+    },
+    fuse: GRENADE.fuse, age: 0, ghost: false, sleeping: false,
+    mesh: makeGrenadeMesh(),
+    spinX: rand(-7, 7), spinZ: rand(-7, 7)
+  };
+  n.mesh.position.set(n.pos.x, n.pos.y, n.pos.z);
+  n.mesh.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+  scene.add(n.mesh);
+  G.nades.push(n);
+  if (typeof netOnAuthoritativeNadeThrow === 'function') netOnAuthoritativeNadeThrow(n);
+  return n;
+}
+
+function spawnGhostGrenade(nid, at, vel) {
+  if (!Array.isArray(at) || !Array.isArray(vel)) return null;
+  for (const old of G.nades) if (old.ghost && old.nid === nid) return old;
+  const n = {
+    nid: nid, owner: null,
+    pos: { x: at[0], y: at[1], z: at[2] },
+    vel: { x: vel[0], y: vel[1], z: vel[2] },
+    fuse: GRENADE.fuse, age: 0, ghost: true, sleeping: false,
+    mesh: makeGrenadeMesh(),
+    spinX: rand(-7, 7), spinZ: rand(-7, 7)
+  };
+  n.mesh.position.set(n.pos.x, n.pos.y, n.pos.z);
+  n.mesh.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+  scene.add(n.mesh);
+  G.nades.push(n);
+  return n;
+}
+
+function removeGrenade(n) {
+  const i = G.nades.indexOf(n);
+  if (i >= 0) G.nades.splice(i, 1);
+  if (n.mesh) { scene.remove(n.mesh); n.mesh = null; }
+}
+
+function detonateGhostGrenade(nid, at) {
+  let target = null;
+  for (const n of G.nades) if (n.ghost && n.nid === nid) { target = n; break; }
+  if (target) removeGrenade(target);
+  fxNadeBoom(at[0], at[1], at[2]);
+}
+
+function explodeGrenade(n) {
+  removeGrenade(n);
+  const x = n.pos.x, y = Math.max(0.1, n.pos.y), z = n.pos.z;
+  if (typeof netOnAuthoritativeNadeBoom === 'function') netOnAuthoritativeNadeBoom(n);
+  fxNadeBoom(x, y, z);
+  for (const a of G.actors.slice()) {
+    if (!a.alive) continue;
+    const cy = a.pos.y + 0.9;
+    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
+    if (d > GRENADE.radius) continue;
+    if (d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
+    const k = 1 - d / GRENADE.radius;
+    let dmg = GRENADE.minDmg + (GRENADE.maxDmg - GRENADE.minDmg) * k;
+    if (a === n.owner) dmg *= GRENADE.selfMul;
+    applyDamage(a, Math.max(1, Math.round(dmg)), n.owner, false, a.pos.x, cy, a.pos.z);
+  }
+}
+
+/* Sphere vs map AABBs with a few substeps so fast throws can't tunnel.
+   Deterministic: host and guest ghosts start from the same rounded event. */
+function nadeStepPhysics(n, dt) {
+  if (n.sleeping) return;
+  const r = GRENADE.physRadius;
+  let grounded = false;
+  const substeps = Math.min(4, Math.max(1,
+    Math.ceil(Math.hypot(n.vel.x, n.vel.y, n.vel.z) * dt / 0.2)));
+  const h = dt / substeps;
+
+  for (let step = 0; step < substeps; step++) {
+    const v = n.vel, p = n.pos;
+    v.y -= GRENADE.gravity * h;
+    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
+
+    grounded = false;
+    if (p.y < r) {
+      p.y = r;
+      if (v.y < 0) {
+        const impact = -v.y;
+        v.y = impact > 1.5 ? impact * GRENADE.bounce : 0;
+        if (impact > 3.2) SFX.nadeBounce(p.x, p.y, p.z);
+        v.x *= 0.82; v.z *= 0.82;
+        grounded = Math.abs(v.y) <= 0.01;
+      } else {
+        grounded = true;
+      }
+    }
+
+    for (let k = 0; k < SOLIDS.length; k++) {
+      const s = SOLIDS[k];
+      const cx = clamp(p.x, s.min[0], s.max[0]);
+      const cy = clamp(p.y, s.min[1], s.max[1]);
+      const cz = clamp(p.z, s.min[2], s.max[2]);
+      const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= r * r) continue;
+
+      let nx, ny, nz, pen;
+      if (d2 > 1e-10) {
+        const d = Math.sqrt(d2);
+        nx = dx / d; ny = dy / d; nz = dz / d;
+        pen = r - d;
+      } else {
+        const dMinX = p.x - s.min[0], dMaxX = s.max[0] - p.x;
+        const dMinY = p.y - s.min[1], dMaxY = s.max[1] - p.y;
+        const dMinZ = p.z - s.min[2], dMaxZ = s.max[2] - p.z;
+        let best = dMinX; nx = -1; ny = 0; nz = 0;
+        if (dMaxX < best) { best = dMaxX; nx = 1; ny = 0; nz = 0; }
+        if (dMinY < best) { best = dMinY; nx = 0; ny = -1; nz = 0; }
+        if (dMaxY < best) { best = dMaxY; nx = 0; ny = 1; nz = 0; }
+        if (dMinZ < best) { best = dMinZ; nx = 0; ny = 0; nz = -1; }
+        if (dMaxZ < best) { best = dMaxZ; nx = 0; ny = 0; nz = 1; }
+        pen = r + best;
+      }
+      p.x += nx * pen; p.y += ny * pen; p.z += nz * pen;
+
+      const vn = v.x * nx + v.y * ny + v.z * nz;
+      if (vn < 0) {
+        const j = -(1 + GRENADE.bounce) * vn;
+        v.x += nx * j; v.y += ny * j; v.z += nz * j;
+        v.x *= GRENADE.friction; v.y *= GRENADE.friction; v.z *= GRENADE.friction;
+        if (ny > 0.5) grounded = true;
+        if (-vn > 3.2) SFX.nadeBounce(p.x, p.y, p.z);
+      } else if (ny > 0.5) {
+        grounded = true;
+      }
+    }
+
+    const B = MAP.bounds;
+    if (p.x < B.minX + r) { p.x = B.minX + r; if (v.x < 0) v.x = -v.x * GRENADE.bounce; }
+    else if (p.x > B.maxX - r) { p.x = B.maxX - r; if (v.x > 0) v.x = -v.x * GRENADE.bounce; }
+    if (p.z < B.minZ + r) { p.z = B.minZ + r; if (v.z < 0) v.z = -v.z * GRENADE.bounce; }
+    else if (p.z > B.maxZ - r) { p.z = B.maxZ - r; if (v.z > 0) v.z = -v.z * GRENADE.bounce; }
+  }
+
+  const v = n.vel, p = n.pos;
+  if (grounded) {
+    const drag = Math.exp(-GRENADE.groundDrag * dt);
+    v.x *= drag; v.z *= drag;
+    if (v.y !== 0) v.y = 0;
+    if (Math.hypot(v.x, v.z) < GRENADE.restSpeed) {
+      v.x = 0; v.z = 0; n.sleeping = true;
+    }
+  }
+  if (n.mesh) {
+    n.mesh.position.set(p.x, p.y, p.z);
+    if (!n.sleeping) {
+      const spin = Math.min(Math.hypot(v.x, v.y, v.z), 22);
+      n.mesh.rotation.x += n.spinX * dt * (0.35 + spin * 0.12);
+      n.mesh.rotation.z += n.spinZ * dt * (0.35 + spin * 0.12);
+    }
+  }
+}
+
+function stepGrenades(dt) {
+  for (let i = G.nades.length - 1; i >= 0; i--) {
+    const n = G.nades[i];
+    nadeStepPhysics(n, dt);
+    if (n.ghost) {
+      n.age += dt;
+      if (n.age > GRENADE.fuse + GRENADE.ghostGrace) removeGrenade(n);
+      continue;
+    }
+    n.fuse -= dt;
+    if (n.fuse <= 0) explodeGrenade(n);
+  }
+}
+
+/* =====================================================================
    PLAYER INPUT
    ===================================================================== */
 const KEY = {};
 const IN = {
   lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
-  fireSeq: 0, reloadSeq: 0, slideReq: false, lastCPressAt: -Infinity
+  fireSeq: 0, reloadSeq: 0, nadeSeq: 0, nadeReq: false,
+  slideReq: false, lastCPressAt: -Infinity
 };
 let mouseSens = 0.0021;
 
@@ -426,6 +661,10 @@ function initInput() {
     KEY[e.code] = true;
     if (!G.started) return;
     if (e.code === 'KeyR' && !e.repeat) { IN.reloadSeq++; tryReload(G.player); }
+    if (e.code === 'KeyG' && !e.repeat && !G.paused && !G.over && G.player && G.player.alive) {
+      IN.nadeSeq++;
+      IN.nadeReq = true;
+    }
     if (e.code === 'KeyC' && !e.repeat && !G.paused && !G.over && G.player && G.player.alive) {
       const now = performance.now();
       if (now - IN.lastCPressAt <= SLIDE.doubleTap * 1000) {
@@ -522,6 +761,7 @@ function stepPlayer(a, dt) {
     a.ads = false;
     a.slideT = 0;
     IN.slideReq = false;
+    IN.nadeReq = false;
     if (typeof netIsGuest === 'function' && netIsGuest()) return;
     a.respawnT -= dt;
     if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
@@ -601,6 +841,7 @@ function stepPlayer(a, dt) {
 
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
+  if (a.nadeCd > 0) a.nadeCd = Math.max(0, a.nadeCd - dt);
   a.aiming = firing || (!sprinting && spd < 4.5);
 
   if (firing && !sprinting) {
@@ -609,6 +850,12 @@ function stepPlayer(a, dt) {
     else if (!IN._heldSemi) { if (fireWeapon(a)) IN._heldSemi = true; }
   }
   if (!firing) IN._heldSemi = false;
+  if (acceptsInput && IN.nadeReq) {
+    IN.nadeReq = false;
+    /* Guests don't own the world: the host throws from the nadeSeq edge
+       carried in our input packet and echoes a visual back. */
+    if (!(typeof netIsGuest === 'function' && netIsGuest())) tryThrowGrenade(a);
+  }
   syncPlayerAmmoStore();
 }
 
@@ -628,6 +875,9 @@ function switchRemoteWeapon(a, id) {
    This intentionally mirrors local movement, but omits camera/viewmodel UI. */
 function stepRemotePlayer(a, dt) {
   if (!a.alive) {
+    /* Ack any grenade tap that landed while dead so it can't fire off by
+       itself the instant this player respawns. */
+    if (a.netInput && a.netInput.nadeSeq > a.lastNadeSeq) a.lastNadeSeq = a.netInput.nadeSeq;
     a.respawnT -= dt;
     if (a.respawnT <= 0) {
       respawnActor(a);
@@ -639,7 +889,7 @@ function stepRemotePlayer(a, dt) {
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
   const it = fresh ? a.netInput : {
     fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false, crouch: false,
-    fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq,
+    fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq, nadeSeq: a.lastNadeSeq,
     yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
   a.crouched = !!it.crouch;
@@ -652,6 +902,10 @@ function stepRemotePlayer(a, dt) {
   if (it.reloadSeq > a.lastReloadSeq) {
     a.lastReloadSeq = it.reloadSeq;
     tryReload(a);
+  }
+  if (it.nadeSeq > a.lastNadeSeq) {
+    a.lastNadeSeq = it.nadeSeq;
+    tryThrowGrenade(a);
   }
 
   const fwd = clamp(it.fwd || 0, -1, 1);
@@ -678,6 +932,7 @@ function stepRemotePlayer(a, dt) {
   a.onGround = res.onGround;
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
+  if (a.nadeCd > 0) a.nadeCd = Math.max(0, a.nadeCd - dt);
 
   const spd = Math.hypot(a.vel.x, a.vel.z);
   a.aiming = !!it.fire || (!sprinting && spd < 4.5);
@@ -706,6 +961,26 @@ const _viewSelf = { id: 0, pos: null, vel: null, yaw: 0, pitch: 0, health: 0, ma
                     ammo: 0, magSize: 0, reserve: 0, onGround: false, reloading: false };
 const _viewOthers = [];
 const _view = { time: 0, nav: null, rng: rng, self: _viewSelf, actors: _viewOthers, canSee: canSee };
+
+/* Test-map dummy: stays on its pad, never shoots, turns to face the
+   player so hitboxes and health bars are easy to read, and respawns on
+   the same pad after it is killed. */
+function stepStaticBot(a, dt) {
+  if (!a.alive) {
+    a.respawnT -= dt;
+    if (a.respawnT <= 0) { respawnActor(a); if (a.plate) a.plate.sprite.visible = true; }
+    return;
+  }
+  a.vel.x = 0; a.vel.y = 0; a.vel.z = 0;
+  a.onGround = true;
+  a.aiming = false;
+  a.ads = false;
+  const p = G.player;
+  if (p && p.alive) {
+    a.aimYaw = Math.atan2(p.pos.x - a.pos.x, p.pos.z - a.pos.z);
+    a.aimPitch = 0;
+  }
+}
 
 function stepBot(a, dt) {
   if (!a.alive) {
@@ -775,9 +1050,11 @@ function simulate(dt) {
     } else if (a.controller === 'remote') {
       stepRemotePlayer(a, dt);
     } else if (a.controller === 'bot') {
-      stepBot(a, dt);
+      if (a.static) stepStaticBot(a, dt);
+      else stepBot(a, dt);
     }
   }
+  stepGrenades(dt);
 
   // mannequins settle back upright after being shot
   for (const m of WORLD.mannequins) {
@@ -812,6 +1089,8 @@ function startMatch() {
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
   IN.slideReq = false; IN.lastCPressAt = -Infinity;
+  IN.nadeReq = false; IN.nadeSeq = 0;
+  VM.throwT = 0;
   vmSetWeapon('smg', true);
   document.getElementById('play').textContent = 'Partida con bots';
   const again = document.getElementById('again');

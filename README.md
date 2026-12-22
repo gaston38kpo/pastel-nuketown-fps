@@ -14,6 +14,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 - **Self-contained hosting** — the page, room browser, WebSocket relay, renderer, music, and game resources all run from the same deployment
 - **AI bots** — three difficulty levels (easy, normal, hard) with navigation mesh pathfinding, burst-fire combat, and retreat behaviour
 - **Three weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier)
+- **Grenades** — press G to throw a bouncing, fused pastel grenade with radius damage (2 per life, refilled on respawn); throws and explosions are synced in multiplayer
 - **LAN play** — the relay accepts any origin by default, so players on a local network can join without configuration
 - **Single-file build** — the entire client compiles to one `index.html` via a Node.js script that runs on Windows, macOS and Linux; no bundler, no framework
 - **First to 25 kills** — free-for-all match format with respawns, spawn shields, killfeed, and a live scoreboard
@@ -48,6 +49,10 @@ For multiplayer, enter a nickname and room name, optionally set a password and b
 
 The WebSocket relay accepts any origin by default. Players on your local network can connect at `http://<your-ip>:3000` without any configuration. To restrict origins in production, set `ALLOWED_ORIGINS` in `deploy/provision.sh`.
 
+### Testing map
+
+Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the regular map.
+
 ## Controls
 
 | Input | Action |
@@ -59,6 +64,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | Scroll wheel | Cycle weapon |
 | 1 / 2 / 3 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP |
 | R | Reload |
+| G | Throw a grenade (2 per life; refilled on respawn) |
 | Shift | Sprint |
 | Space | Jump |
 | C (hold) | Crouch |
@@ -74,6 +80,10 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | 2 | MARSHMALLOW | Shotgun | 7 | 13 × 9 | Pump-action, 95 RPM, close range |
 | 3 | LOLLIPOP | Rifle | 10 | 52 | Semi-auto, 165 RPM, 2.2x headshot |
 
+### Grenades
+
+Press **G** to lob a grenade along your look direction. It arcs under gravity, bounces off the map and explodes after a short fuse with falloff radius damage; walls block the blast. You carry 2 per life and get a fresh pair on every respawn, with a short throw cooldown. Standing in your own blast hurts you (at reduced damage). In multiplayer the host simulates every grenade and relays throw/explosion events, so guests see the same arc and blast.
+
 ## Architecture
 
 Pastel Ito uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it).
@@ -85,10 +95,10 @@ src/
   10-core.js        math utilities, constants
   20-world.js       Three.js scene, map geometry from mapspec.js
   30-physics.js     AABB collision, raycasts, movement
-  40-weapons.js     weapon stats, viewmodel, projectiles
+  40-weapons.js     weapon stats, viewmodel, grenade mesh
   50-actors.js      character models, animation
-  60-fx.js          particles, tracers, muzzle flash
-  70-game.js        match flow, player control, combat, bot wiring
+  60-fx.js          particles, tracers, muzzle flash, explosions
+  70-game.js        match flow, player control, combat, grenades, bot wiring
   75-network.js     multiplayer client (WebSocket, interpolation, prediction)
   80-ui.js          HUD, killfeed, scoreboard, screens
   82-settings.js    settings panel, graphics quality presets, music player

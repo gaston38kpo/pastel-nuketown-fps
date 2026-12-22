@@ -22,9 +22,22 @@
      bounds    {minX,maxX,minZ,maxZ}
    ===================================================================== */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.PASTEL_ITO_MAP = api;
+  const maps = factory();
+  /* The hidden testing tools switch maps with ?map=test. This file loads
+     before the engine, so the choice happens once at parse time. */
+  let useTest = false;
+  try {
+    useTest = typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).get('map') === 'test';
+  } catch (e) {}
+  if (typeof module !== 'undefined' && module.exports) {
+    Object.defineProperty(maps.main, 'testMap', { value: maps.test, enumerable: false });
+    module.exports = maps.main;
+  }
+  if (root) {
+    root.PASTEL_ITO_MAP = useTest ? maps.test : maps.main;
+    root.PASTEL_ITO_MAPS = maps;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -35,6 +48,10 @@
   const H1 = 6.3;     // upper ceiling
   const ROOF = 6.6;
 
+  /* =====================================================================
+     MAIN MAP — the classic two-house layout used for regular matches.
+     ===================================================================== */
+  function buildMainMap() {
   const solids = [];
   const platforms = [];
   const links = [];
@@ -201,6 +218,7 @@
   }
 
   return {
+    id: 'main',
     solids: solids,
     platforms: platforms,
     links: links,
@@ -211,4 +229,60 @@
     // canonical player/bot collision cylinder + eye height
     actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
   };
+  }
+
+  /* =====================================================================
+     TEST MAP — a small, flat, predictable arena for the hidden testing
+     tools (?map=test). Open shooting lane, a few known-size obstacle
+     boxes, a stepped deck at the back, and eight dummy pads facing the
+     player spawn. spawns[0] is the player pad; the rest are bot pads.
+     ===================================================================== */
+  function buildTestMap() {
+    const bounds = { minX: -16, maxX: 16, minZ: -12, maxZ: 12 };
+    const PH = 4.5;
+    const tSolids = [];
+    const box = (x0, y0, z0, x1, y1, z1, mat) =>
+      tSolids.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat: mat || 'crate' });
+
+    // perimeter walls
+    box(bounds.minX - 0.6, 0, bounds.minZ - 0.6, bounds.minX, PH, bounds.maxZ + 0.6, 'perimeter');
+    box(bounds.maxX, 0, bounds.minZ - 0.6, bounds.maxX + 0.6, PH, bounds.maxZ + 0.6, 'perimeter');
+    box(bounds.minX, 0, bounds.minZ - 0.6, bounds.maxX, PH, bounds.minZ, 'perimeter');
+    box(bounds.minX, 0, bounds.maxZ, bounds.maxX, PH, bounds.maxZ + 0.6, 'perimeter');
+
+    // known-size obstacles (the centre lane stays clear to the dummy pads)
+    box(-14.5, 0, 4.0, -13.0, 0.5, 5.5, 'crate');       // step-height (climbable)
+    box(13.0, 0, 4.0, 14.5, 0.5, 5.5, 'crate');
+    box(-11.0, 0, 6.0, -10.0, 0.5, 7.0, 'crate');       // low crouch cover
+    box(10.0, 0, 6.0, 11.0, 0.5, 7.0, 'crate');
+    box(-14.5, 0, -8.0, -13.0, 2.2, -6.5, 'crate');     // tall pillars
+    box(13.0, 0, -8.0, 14.5, 2.2, -6.5, 'crate');
+    box(-10.0, 0, -1.5, -9.0, 1.1, -0.5, 'crate');      // waist-high cover crates
+    box(9.0, 0, -1.5, 10.0, 1.1, -0.5, 'crate');
+    // stepped deck at the back: three 0.4m rises up to a 1.2m top
+    box(-3.0, 0, -11.0, 3.0, 1.2, -8.0, 'slab');
+    box(-2.0, 0, -8.0, 2.0, 0.8, -7.4, 'stair');
+    box(-2.0, 0, -7.4, 2.0, 0.4, -6.8, 'stair');
+
+    const tSpawns = [{ x: 0, y: 0, z: 9, yaw: -Math.PI / 2 }];
+    const dummyYaw = Math.PI / 2;                       // contract yaw: face +Z
+    for (const [x, z] of [[-9, 2], [-3, 2], [3, 2], [9, 2],
+                          [-7.5, -5], [-2.5, -5], [2.5, -5], [7.5, -5]]) {
+      tSpawns.push({ x: x, y: 0, z: z, yaw: dummyYaw });
+    }
+
+    return {
+      id: 'test', test: true,
+      solids: tSolids,
+      platforms: [],
+      links: [],
+      spawns: tSpawns,
+      bounds: bounds,
+      levels: [0],
+      consts: { W: W, H0: H0, SLAB: SLAB, F1: F1, H1: H1, ROOF: ROOF },
+      actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
+    };
+  }
+
+  return { main: buildMainMap(), test: buildTestMap() };
 });
