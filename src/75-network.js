@@ -15,7 +15,7 @@ const NET = {
   phase: 'idle',                // idle | connecting | lobby | playing
   socket: null,
   room: '',
-  config: { name: '', locked: false, bots: 0, max: 4 },
+  config: { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 },
   id: '',
   members: [],
   round: 0,
@@ -408,7 +408,7 @@ function netRenderMembers() {
     list.appendChild(li);
   }
   const count = document.getElementById('rosterCount');
-  if (count) count.textContent = NET.members.length + ' / ' + (NETP ? NETP.MAX_PLAYERS : 4);
+  if (count) count.textContent = NET.members.length + ' / ' + (NETP ? NETP.MAX_PLAYERS : 10);
   netRenderRoomConfig();
 }
 
@@ -423,7 +423,7 @@ function netResetTransport() {
   NET.mode = 'solo';
   NET.phase = 'idle';
   NET.room = '';
-  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 4 };
+  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 };
   NET.id = '';
   NET.members = [];
   NET.round = 0;

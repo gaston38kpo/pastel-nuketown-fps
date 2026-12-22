@@ -121,8 +121,8 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.NUKETOWN_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 3);
-  assert.equal(Protocol.MAX_PLAYERS, 4);
+  assert.equal(Protocol.VERSION, 4);
+  assert.equal(Protocol.MAX_PLAYERS, 10);
   assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
 });
 
@@ -157,7 +157,8 @@ test('sanitizes room names, passwords, visibility, and bounded bot counts', () =
   assert.equal(Protocol.sanitizeRoomOptions({ name: ' ' }).ok, false);
   assert.equal(Protocol.sanitizeRoomOptions({ name: 'Sala', password: {} }).ok, false);
   assert.equal(Protocol.sanitizeRoomPassword('x'.repeat(33)).ok, false);
-  assert.equal(Protocol.sanitizeBotCount(4).ok, false);
+  assert.equal(Protocol.sanitizeBotCount(Protocol.MAX_PLAYERS - 1).ok, true);
+  assert.equal(Protocol.sanitizeBotCount(Protocol.MAX_PLAYERS).ok, false);
   assert.equal(Protocol.sanitizeBotCount(2, 1).ok, false);
 });
 
@@ -246,7 +247,7 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
   assert.equal(sanitized.error, null);
   assert.deepEqual(sanitized.value, {
     t: 'input',
-    v: 3,
+    v: Protocol.VERSION,
     round: 1,
     seq: 9,
     fwd: 1,
@@ -526,7 +527,7 @@ test('room relay enforces authoritative rounds for start, input, snapshots, even
   assert.equal((await guest.next('room-closed')).v, 1);
 });
 
-test('started rooms reject late joins, round-scoped lobby reopens them, and capacity is four', async (t) => {
+test('started rooms reject late joins, round-scoped lobby reopens them, and capacity is ten', async (t) => {
   let nextId = 0;
   const { port } = await startRelay(t, {
     idFactory: () => `id-${++nextId}`,
@@ -573,14 +574,23 @@ test('started rooms reject late joins, round-scoped lobby reopens them, and capa
   await third.next('members');
   await host.next('members');
 
-  const fifth = websocketClient(`ws://127.0.0.1:${port}/ws`);
-  await fifth.opened;
-  fifth.send({ t: 'join', v: 1, room: room.room, name: 'Four' });
-  assert.equal((await fifth.next('error')).code, 'room-full');
+  for (let i = 4; i < Protocol.MAX_PLAYERS; i++) {
+    const guest = websocketClient(`ws://127.0.0.1:${port}/ws`);
+    await guest.opened;
+    guest.send({ t: 'join', v: 1, room: room.room, name: 'Guest ' + i });
+    await guest.next('room');
+    await guest.next('members');
+    await host.next('members');
+  }
+
+  const overflow = websocketClient(`ws://127.0.0.1:${port}/ws`);
+  await overflow.opened;
+  overflow.send({ t: 'join', v: 1, room: room.room, name: 'Overflow' });
+  assert.equal((await overflow.next('error')).code, 'room-full');
 
   first.ws.close();
   const roster = await host.next('members');
-  assert.equal(roster.members.length, 3);
+  assert.equal(roster.members.length, Protocol.MAX_PLAYERS - 1);
 });
 
 test('hostile nesting and non-string fields are rejected without killing usable connections', async (t) => {

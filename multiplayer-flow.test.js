@@ -215,7 +215,7 @@ test('old versions, invalid configuration, room closure and capacity rules are r
   assert.equal(room.config.name, 'Sala segura');
   await host.next('members');
 
-  host.send({ t: 'configure', v: Protocol.VERSION, bots: 4 });
+  host.send({ t: 'configure', v: Protocol.VERSION, bots: Protocol.MAX_PLAYERS });
   assert.equal((await host.next('error')).code, 'invalid-bot-count');
   host.send({ t: 'start', v: Protocol.VERSION });
   assert.equal((await host.next('error')).code, 'not-enough-players');

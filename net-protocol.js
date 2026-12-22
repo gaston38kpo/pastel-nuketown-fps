@@ -14,8 +14,8 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 3;
-  var MAX_PLAYERS = 4;
+  var VERSION = 4;
+  var MAX_PLAYERS = 10;
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
   var MAX_ROOM_NAME_LENGTH = 32;

@@ -101,7 +101,8 @@ const BOT_COLORS = [
   { body: 0xffd3b6, trim: 0xffb894, name: 'Melocotón' },
   { body: 0xc9f0f7, trim: 0x99dee9, name: 'Escarcha' },
   { body: 0xf7c5e0, trim: 0xe89ec9, name: 'Toffee' },
-  { body: 0xdff2b8, trim: 0xbfe08a, name: 'Pistacho' }
+  { body: 0xdff2b8, trim: 0xbfe08a, name: 'Pistacho' },
+  { body: 0xb9c8ff, trim: 0x8fa5f0, name: 'Nube' }
 ];
 const PLAYER_COLOR = { body: 0xfff8f0, trim: 0xffc9d6, name: 'Tú' };
 

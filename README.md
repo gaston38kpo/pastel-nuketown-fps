@@ -1,13 +1,13 @@
 # Pastel Nuketown — Browser Multiplayer FPS Game
 
-Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled Nuketown-inspired arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 4 players. No downloads, no plugins, no accounts — open the page and play.
+Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled Nuketown-inspired arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 10 players. No downloads, no plugins, no accounts — open the page and play.
 
 ![Pastel Nuketown title screen showing the pastel-coloured arena map with two houses, a bus, and a truck](shots/title.png)
 
 ## Features
 
 - **Browser-based FPS** — runs in any modern browser (Chrome, Firefox, Edge, Safari) with no install
-- **Multiplayer rooms** — host-authoritative relay server supports up to 4 players per room with client-side interpolation and prediction
+- **Multiplayer rooms** — host-authoritative relay server supports up to 10 players per room with client-side interpolation and prediction
 - **Named private rooms** — create a custom room name, optionally protect it with a password, and share a six-character invite code
 - **Human-first matches** — multiplayer rooms default to zero bots; the host can choose 0–3 bots before each round
 - **Self-contained hosting** — the page, room browser, WebSocket relay, renderer, music, and game resources all run from the same deployment
@@ -124,7 +124,7 @@ The test suite covers bot navigation, weapon validation, wire protocol parsing, 
 No. Pastel Nuketown runs entirely in the browser. Open the page, click the canvas, and play. The only server-side requirement is Node.js >= 18.14 to run the WebSocket relay.
 
 **How many players can join a multiplayer room?**
-Up to 4 players per room. The server enforces this limit in the protocol (`MAX_PLAYERS = 4`).
+Up to 10 players per room. The server enforces this limit in the protocol (`MAX_PLAYERS = 10`).
 
 **Can I play without other people?**
 Yes. Solo mode fills the arena with 8 AI bots across three difficulty levels. Bots use A* pathfinding on a navigation mesh and exhibit patrol, hunt, engage, reposition, and retreat behaviours.
