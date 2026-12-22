@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
@@ -18,8 +19,9 @@ test('multiplayer stays on the current application origin', async () => {
 });
 
 test('the application bundles browser assets instead of loading third-party hosts', async () => {
-  const [head, build, packageJson] = await Promise.all([
+  const [head, build, wrapper, packageJson] = await Promise.all([
     read('src/00-head.html'),
+    read('scripts/build.mjs'),
     read('build.sh'),
     read('package.json')
   ]);
@@ -27,7 +29,16 @@ test('the application bundles browser assets instead of loading third-party host
   assert.doesNotMatch(head, /https?:\/\//);
   assert.doesNotMatch(build, /https?:\/\//);
   assert.match(build, /node_modules\/three\/build\/three\.min\.js/);
+  assert.match(wrapper, /scripts\/build\.mjs/);
   assert.equal(JSON.parse(packageJson).dependencies.three, '0.128.0');
+});
+
+test('the cross-platform build check matches the committed bundle', () => {
+  const output = execFileSync(process.execPath, ['scripts/build.mjs', '--check'], {
+    cwd: __dirname,
+    encoding: 'utf8'
+  });
+  assert.match(output, /index\.html is current/);
 });
 
 test('the same server exposes health, room discovery and websocket upgrade routes', async () => {

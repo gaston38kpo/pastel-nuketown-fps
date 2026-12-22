@@ -768,7 +768,9 @@ const isMain = process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
 
 if (isMain) {
-  const port = Number.parseInt(process.env.PORT || '8080', 10);
+  const portIndex = process.argv.indexOf('--port');
+  const portArg = portIndex >= 0 ? process.argv[portIndex + 1] : '';
+  const port = Number.parseInt(portArg || process.env.PORT || '8080', 10);
   const host = process.env.HOST || '0.0.0.0';
   const relay = createRelayServer({
     allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',')

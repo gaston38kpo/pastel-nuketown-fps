@@ -4,13 +4,13 @@
   "private": true,
   "description": "Pastel Nuketown browser FPS with host-authoritative multiplayer rooms",
   "scripts": {
-    "build": "bash build.sh",
+    "build": "node scripts/build.mjs",
     "predev": "node scripts/clear-stale-server.mjs",
-    "dev": "npm run build && PORT=3000 HOST=0.0.0.0 node --watch-preserve-output --watch server.mjs",
+    "dev": "npm run build && node --watch-preserve-output --watch server.mjs --port 3000",
     "prestart": "npm run build",
     "start": "node server.mjs",
     "test": "node --test",
-    "check": "bash -n build.sh && node --check net-protocol.js && node --check server.mjs && node --check src/70-game.js && node --check src/75-network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/90-main.js && node --test && bash build.sh --check"
+    "check": "node --check scripts/build.mjs && node --check net-protocol.js && node --check server.mjs && node --check src/70-game.js && node --check src/75-network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/90-main.js && node --test && node scripts/build.mjs --check"
   },
   "engines": {
     "node": ">=18.14"

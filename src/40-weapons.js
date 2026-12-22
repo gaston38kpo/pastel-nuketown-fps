@@ -38,6 +38,7 @@ const WBY = {}; WEAPONS.forEach(w => WBY[w.id] = w);
 /* Hold right-click to aim: tighter spread, a narrower view and slower feet. */
 const ADS_SPEED_MUL = 0.62;
 const ADS_SENS_MUL = 0.55;
+const ADS_RECOIL_MUL = 0.45;
 
 /* =====================================================================
    VIEWMODEL SCENE
@@ -206,9 +207,10 @@ function vmSetWeapon(id, instant) {
   VM.swapT = instant ? 0 : 0.42;
   for (const k in vmGuns) vmGuns[k].visible = (k === id);
 }
-function vmFire(w) {
-  VM.recoilV += w.kick * 46;
-  VM.rotV    += w.kickRot * 46;
+function vmFire(w, mul) {
+  const k = mul === undefined ? 1 : mul;
+  VM.recoilV += w.kick * 46 * k;
+  VM.rotV    += w.kickRot * 46 * k;
   VM.flashT = 0.055;
   vmFlash.visible = true;
   vmFlash.rotation.z = rand(0, TAU);

@@ -6,7 +6,7 @@ Thanks for wanting to make the game better. This document defines how changes ge
 
 - Run `npm run check` on a clean checkout. If it fails, fix that first or report it as a bug.
 - `index.html` is generated. Never edit it directly; edit files in `src/` and run `npm run build`.
-- The game targets modern evergreen browsers (Chrome, Firefox, Edge, Safari). No build tooling beyond `build.sh` and Node >= 18.
+- The game targets modern evergreen browsers (Chrome, Firefox, Edge, Safari). No bundler: `scripts/build.mjs` (Node >= 18) concatenates `src/` into `index.html` and works on Windows, macOS and Linux.
 
 ## Bug reports
 
@@ -83,7 +83,7 @@ The same applies to `mapspec.js` — it is consumed by the renderer, the physics
 
 ## File placement
 
-New client code goes in `src/` with the correct numbered prefix so `build.sh` picks it up in dependency order:
+New client code goes in `src/` with the correct numbered prefix so `scripts/build.mjs` picks it up in dependency order:
 
 | Range | Layer |
 |---|---|
@@ -98,7 +98,7 @@ New client code goes in `src/` with the correct numbered prefix so `build.sh` pi
 | 80–89 | UI |
 | 90–99 | Boot / main loop |
 
-If you add a new file, also add it to the `build.sh` concatenation list and to the `npm run check` syntax-check command in `package.json`.
+If you add a new file, also add it to the `SRC_FILES` list in `scripts/build.mjs` and to the `npm run check` syntax-check command in `package.json`.
 
 ## Art and assets
 

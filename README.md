@@ -14,7 +14,7 @@ Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs enti
 - **AI bots** — three difficulty levels (easy, normal, hard) with navigation mesh pathfinding, burst-fire combat, and retreat behaviour
 - **Three weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier)
 - **LAN play** — the relay accepts any origin by default, so players on a local network can join without configuration
-- **Single-file build** — the entire client compiles to one `index.html` via a shell script; no bundler, no framework
+- **Single-file build** — the entire client compiles to one `index.html` via a Node.js script that runs on Windows, macOS and Linux; no bundler, no framework
 - **First to 25 kills** — free-for-all match format with respawns, spawn shields, killfeed, and a live scoreboard
 
 ## Tech stack
@@ -26,7 +26,7 @@ Pastel Nuketown is a free-to-play first-person shooter (FPS) game that runs enti
 | Networking | WebSocket via the [`ws`](https://github.com/websockets/ws) library |
 | Server | Node.js >= 18.14 (ES modules, `node:http` + `ws`) |
 | Multiplayer model | Host-authoritative relay with snapshot/event messages |
-| Build | `build.sh` (concatenates numbered `src/` files into `index.html`) |
+| Build | `scripts/build.mjs` (cross-platform Node script that concatenates numbered `src/` files into `index.html`; `build.sh` is a thin POSIX wrapper) |
 | Tests | Node.js built-in test runner (`node --test`) |
 | Deployment | systemd + nginx + TLS on Ubuntu 24.04 (`deploy/provision.sh`) |
 
@@ -39,7 +39,7 @@ npm install
 npm run dev        # builds index.html, then starts the local game service
 ```
 
-Open `http://localhost:3000` in a modern browser. Click the canvas to lock the pointer and start playing.
+The build and dev scripts are cross-platform, so they work in PowerShell or CMD as well as in POSIX shells. Open `http://localhost:3000` in a modern browser. Click the canvas to lock the pointer and start playing.
 
 For multiplayer, enter a nickname and room name, optionally set a password and bot count, then create the room. Share the invite link or six-character code; passwords are entered separately and are never included in listings or invite links.
 
@@ -54,6 +54,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | W A S D | Move |
 | Mouse | Look (pointer lock) |
 | Left click | Fire |
+| Right click (hold) | Aim down sights — tighter spread, zoom and reduced recoil |
 | Scroll wheel | Cycle weapon |
 | 1 / 2 / 3 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP |
 | R | Reload |
@@ -72,7 +73,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 
 ## Architecture
 
-Pastel Nuketown uses a single-file client architecture. The game ships as one `index.html` assembled by `build.sh` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond a shell script.
+Pastel Nuketown uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it).
 
 ```
 src/

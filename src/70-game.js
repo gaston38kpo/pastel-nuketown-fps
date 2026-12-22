@@ -306,13 +306,14 @@ function fireWeapon(a) {
   }
 
   if (a.isPlayer) {
-    vmFire(w);
+    const recoilMul = a.ads ? ADS_RECOIL_MUL : 1;
+    vmFire(w, recoilMul);
     SFX.shoot(w.id);
     fxShake(w.id === 'shotgun' ? 0.34 : (w.id === 'rifle' ? 0.24 : 0.09));
     // view kick
-    G.player.pitch = clamp(G.player.pitch + w.kickRot * rand(0.7, 1.15), -1.45, 1.45);
-    G.player.yaw += rand(-1, 1) * w.kickRot * 0.35;
-    setCrosshairPunch(w.id === 'shotgun' ? 14 : 7);
+    G.player.pitch = clamp(G.player.pitch + w.kickRot * recoilMul * rand(0.7, 1.15), -1.45, 1.45);
+    G.player.yaw += rand(-1, 1) * w.kickRot * 0.35 * recoilMul;
+    setCrosshairPunch((w.id === 'shotgun' ? 14 : 7) * recoilMul);
   } else {
     SFX.shoot(w.id, a.pos.x, a.pos.y + 1.3, a.pos.z);
   }
