@@ -45,6 +45,28 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #cross .t{left:50%;width:4px;height:11px;margin-left:-2px}
 #cross .h{top:50%;height:4px;width:11px;margin-top:-2px}
 #cross.ads .t,#cross.ads .h{background:#ffe27a}
+#cross.scoped{display:none}
+
+/* ---------- sniper scope (LOLLIPOP rifle ADS) ---------- */
+#scope{--scope-size:min(86vmin,820px);position:fixed;left:50%;top:50%;width:var(--scope-size);height:var(--scope-size);
+  transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;z-index:8;pointer-events:none;display:none;
+  box-shadow:0 0 0 120vmax #000,inset 0 0 42px 10px rgba(0,0,0,.55)}
+#scope.on{display:block}
+#scope i{position:absolute;background:#0b0b0b}
+#scope .v{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
+#scope .h{top:50%;left:0;right:0;height:2px;margin-top:-1px}
+#scope .tv{left:50%;width:12px;height:2px;margin-left:-6px}
+#scope .th{top:50%;height:12px;width:2px;margin-top:-6px}
+#scope .tv.t1{top:22%}
+#scope .tv.t2{top:34%}
+#scope .tv.t3{top:66%}
+#scope .tv.t4{top:78%}
+#scope .th.t1{left:22%}
+#scope .th.t2{left:34%}
+#scope .th.t3{left:66%}
+#scope .th.t4{left:78%}
+#scope .dot{left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%}
+
 #hitmark{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:12;
   opacity:0;pointer-events:none}
 #hitmark span{position:absolute;left:50%;top:50%;width:16px;height:4px;margin:-2px 0 0 -8px;

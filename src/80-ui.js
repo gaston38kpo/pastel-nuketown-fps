@@ -9,6 +9,7 @@ const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody 
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
 const elCrossRoot = $('cross');
+const elScope = $('scope');
 
 let crossSpread = 8, crossPunch = 0, hitmarkT = 0, dmgFlash = 0, healFlash = 0;
 
@@ -44,16 +45,25 @@ function updateHUD() {
   elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
 }
 
+function sniperScoped(p) {
+  return !!(p && p.ads && p.alive && p.weapon === 'rifle' &&
+    G.started && !G.paused && !G.over);
+}
 function setCrosshairPunch(px) { crossPunch = Math.max(crossPunch, px); }
 function updateCrosshair(dt) {
   const p = G.player;
   const spd = p ? Math.hypot(p.vel.x, p.vel.z) : 0;
   const w = p ? WBY[p.weapon] : WEAPONS[0];
   const ads = !!(p && p.ads);
+  const scoped = sniperScoped(p);
   const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
   crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
-  if (elCrossRoot) elCrossRoot.classList.toggle('ads', ads);
+  if (elScope) elScope.classList.toggle('on', scoped);
+  if (elCrossRoot) {
+    elCrossRoot.classList.toggle('ads', ads);
+    elCrossRoot.classList.toggle('scoped', scoped);
+  }
   const s = crossSpread;
   elCross.u.style.top = (-s - 11 + 22) + 'px'; elCross.u.style.transform = 'translateY(' + (-s) + 'px)';
   elCross.d.style.top = (22 + s) + 'px';

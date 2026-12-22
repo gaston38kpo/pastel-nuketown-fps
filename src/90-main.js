@@ -83,7 +83,8 @@ function animateAll(dt) {
 function renderAll() {
   renderer.autoClear = true;
   renderer.render(scene, camera);
-  if (G.started && !G.paused && G.player && G.player.alive && !G.frozenNoVM) {
+  if (G.started && !G.paused && G.player && G.player.alive && !G.frozenNoVM &&
+      !sniperScoped(G.player)) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(vmScene, vmCam);

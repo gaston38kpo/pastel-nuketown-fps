@@ -47,6 +47,28 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #cross .t{left:50%;width:4px;height:11px;margin-left:-2px}
 #cross .h{top:50%;height:4px;width:11px;margin-top:-2px}
 #cross.ads .t,#cross.ads .h{background:#ffe27a}
+#cross.scoped{display:none}
+
+/* ---------- sniper scope (LOLLIPOP rifle ADS) ---------- */
+#scope{--scope-size:min(86vmin,820px);position:fixed;left:50%;top:50%;width:var(--scope-size);height:var(--scope-size);
+  transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;z-index:8;pointer-events:none;display:none;
+  box-shadow:0 0 0 120vmax #000,inset 0 0 42px 10px rgba(0,0,0,.55)}
+#scope.on{display:block}
+#scope i{position:absolute;background:#0b0b0b}
+#scope .v{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}
+#scope .h{top:50%;left:0;right:0;height:2px;margin-top:-1px}
+#scope .tv{left:50%;width:12px;height:2px;margin-left:-6px}
+#scope .th{top:50%;height:12px;width:2px;margin-top:-6px}
+#scope .tv.t1{top:22%}
+#scope .tv.t2{top:34%}
+#scope .tv.t3{top:66%}
+#scope .tv.t4{top:78%}
+#scope .th.t1{left:22%}
+#scope .th.t2{left:34%}
+#scope .th.t3{left:66%}
+#scope .th.t4{left:78%}
+#scope .dot{left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%}
+
 #hitmark{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:12;
   opacity:0;pointer-events:none}
 #hitmark span{position:absolute;left:50%;top:50%;width:16px;height:4px;margin:-2px 0 0 -8px;
@@ -370,6 +392,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 
 <div id="cross"><i class="dot"></i><i class="t" id="cU"></i><i class="t" id="cD"></i><i class="h" id="cL"></i><i class="h" id="cR"></i></div>
 <div id="hitmark"><span style="transform:rotate(45deg)"></span><span style="transform:rotate(-45deg)"></span></div>
+<div id="scope" aria-hidden="true"><i class="v"></i><i class="h"></i><i class="tv t1"></i><i class="tv t2"></i><i class="tv t3"></i><i class="tv t4"></i><i class="th t1"></i><i class="th t2"></i><i class="th t3"></i><i class="th t4"></i><i class="dot"></i></div>
 
 <div class="screen" id="title">
   <h1>Pastel <em>Nuketown</em></h1>
@@ -6819,6 +6842,7 @@ const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody 
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
 const elCrossRoot = $('cross');
+const elScope = $('scope');
 
 let crossSpread = 8, crossPunch = 0, hitmarkT = 0, dmgFlash = 0, healFlash = 0;
 
@@ -6854,16 +6878,25 @@ function updateHUD() {
   elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
 }
 
+function sniperScoped(p) {
+  return !!(p && p.ads && p.alive && p.weapon === 'rifle' &&
+    G.started && !G.paused && !G.over);
+}
 function setCrosshairPunch(px) { crossPunch = Math.max(crossPunch, px); }
 function updateCrosshair(dt) {
   const p = G.player;
   const spd = p ? Math.hypot(p.vel.x, p.vel.z) : 0;
   const w = p ? WBY[p.weapon] : WEAPONS[0];
   const ads = !!(p && p.ads);
+  const scoped = sniperScoped(p);
   const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
   crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
-  if (elCrossRoot) elCrossRoot.classList.toggle('ads', ads);
+  if (elScope) elScope.classList.toggle('on', scoped);
+  if (elCrossRoot) {
+    elCrossRoot.classList.toggle('ads', ads);
+    elCrossRoot.classList.toggle('scoped', scoped);
+  }
   const s = crossSpread;
   elCross.u.style.top = (-s - 11 + 22) + 'px'; elCross.u.style.transform = 'translateY(' + (-s) + 'px)';
   elCross.d.style.top = (22 + s) + 'px';
@@ -7289,7 +7322,8 @@ function animateAll(dt) {
 function renderAll() {
   renderer.autoClear = true;
   renderer.render(scene, camera);
-  if (G.started && !G.paused && G.player && G.player.alive && !G.frozenNoVM) {
+  if (G.started && !G.paused && G.player && G.player.alive && !G.frozenNoVM &&
+      !sniperScoped(G.player)) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(vmScene, vmCam);

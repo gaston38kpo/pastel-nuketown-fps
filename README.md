@@ -54,7 +54,7 @@ The WebSocket relay accepts any origin by default. Players on your local network
 | W A S D | Move |
 | Mouse | Look (pointer lock) |
 | Left click | Fire |
-| Right click (hold) | Aim down sights — tighter spread, zoom and reduced recoil |
+| Right click (hold) | Aim down sights — tighter spread, zoom and reduced recoil; the LOLLIPOP rifle uses a full sniper scope |
 | Scroll wheel | Cycle weapon |
 | 1 / 2 / 3 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP |
 | R | Reload |
