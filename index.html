@@ -151,7 +151,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #title h1{font-family:var(--disp);font-size:clamp(46px,10vw,116px);font-weight:800;line-height:.86;
   letter-spacing:.01em;text-align:center;color:#fff;
   text-shadow:0 5px 0 var(--ink),0 7px 0 rgba(74,63,92,.35),0 16px 34px rgba(74,63,92,.3)}
-#title h1 em{display:block;font-style:normal;
+#title h1 em{display:inline-block;margin-left:.12em;font-style:normal;
   background:linear-gradient(180deg,#ffd9e6,#ffb7c5 45%,#f79ec0);-webkit-background-clip:text;background-clip:text;
   -webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 0 var(--ink))}
 #title .sub{margin-top:14px;font-family:var(--disp);font-size:clamp(13px,2vw,18px);letter-spacing:.34em;
@@ -172,16 +172,17 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   color:var(--ink);font-family:var(--ui);font-size:14px;font-weight:800}
 .room-field input::placeholder,#joinPassword::placeholder{color:var(--ink-soft);opacity:.65}
 .room-field select,.lobby-config select{cursor:pointer}
-.menu-actions{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap}
+.menu-actions{display:flex;flex-direction:column;gap:12px;justify-content:center;align-items:center}
+.menu-row{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap}
 .menu-btn{pointer-events:auto;cursor:pointer;border:none;
-  font-family:var(--disp);font-size:26px;font-weight:800;letter-spacing:.08em;color:var(--ink);
+  font-family:var(--disp);font-size:17px;font-weight:800;letter-spacing:.08em;color:var(--ink);
   padding:15px 52px 17px;border:3px solid var(--ink);border-radius:22px;
   background:linear-gradient(180deg,#fff2c9,#ffe08a);box-shadow:0 6px 0 var(--ink),0 12px 26px rgba(74,63,92,.28);
   transition:transform .09s,box-shadow .09s}
-.menu-btn.alt{font-size:19px;padding:14px 25px 16px;background:linear-gradient(180deg,#e3f7ff,#a8dcf0)}
+.menu-btn.alt{font-size:17px;padding:14px 25px 16px;background:linear-gradient(180deg,#e3f7ff,#a8dcf0)}
 .pause-only{display:none}
 #menu.pause .pause-only{display:block}
-.menu-btn.quit-btn{font-size:18px;padding:14px 24px 16px;background:linear-gradient(180deg,#ffe4e8,#ffb7c5)}
+.menu-btn.quit-btn{font-size:16px;padding:14px 24px 16px;background:linear-gradient(180deg,#ffe4e8,#ffb7c5)}
 #overLobby,#overQuit{margin-top:12px;background:linear-gradient(180deg,#fff2f4,#ffd3dc)}
 .menu-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 0 var(--ink),0 16px 30px rgba(74,63,92,.3)}
 .menu-btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
@@ -310,8 +311,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   #copyRoom{width:100%}
   .lobby-actions{flex-wrap:wrap}
   #netStart{flex:1 1 180px}
-  .menu-btn{font-size:22px;padding:12px 35px 14px}
-  .menu-btn.alt{font-size:17px;padding:12px 18px 14px}
+  .menu-btn{font-size:16px;padding:12px 35px 14px}
+  .menu-btn.alt{font-size:16px;padding:12px 18px 14px}
   .keys{gap:6px;padding:0 6px}
   .keys span{padding:4px 8px 5px}
 }
@@ -406,9 +407,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="Jugador">
     </label>
     <div class="menu-actions">
-      <button class="menu-btn" id="play">Partida individual</button>
-      <button class="menu-btn alt setup-only" id="hostGame">Crear sala</button>
-      <button class="menu-btn alt setup-only" id="joinGame">Unirse a sala</button>
+      <button class="menu-btn" id="play">Partida con bots</button>
+      <div class="menu-row setup-only">
+        <button class="menu-btn alt" id="hostGame">➕ Crear sala</button>
+        <button class="menu-btn alt" id="joinGame">🔗 Unirse a sala</button>
+      </div>
       <button class="menu-btn quit-btn pause-only" id="quitGame">Salir al menú principal</button>
     </div>
     <div class="rooms setup-only">
@@ -5626,7 +5629,7 @@ function startMatch() {
   document.getElementById('hud').classList.remove('hide');
   IN.slideReq = false; IN.lastCPressAt = -Infinity;
   vmSetWeapon('smg', true);
-  document.getElementById('play').textContent = 'Partida individual';
+  document.getElementById('play').textContent = 'Partida con bots';
   const again = document.getElementById('again');
   again.disabled = false;
   again.textContent = 'Jugar otra vez';
@@ -6002,7 +6005,7 @@ function netShowMainMenu(message) {
   const overLobby = document.getElementById('overLobby');
   if (overLobby) overLobby.hidden = true;
   const play = document.getElementById('play');
-  if (play) { play.textContent = 'Partida individual'; play.disabled = false; }
+  if (play) { play.textContent = 'Partida con bots'; play.disabled = false; }
   const host = document.getElementById('hostGame');
   const join = document.getElementById('joinGame');
   if (host) host.disabled = false;

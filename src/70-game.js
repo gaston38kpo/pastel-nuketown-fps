@@ -813,7 +813,7 @@ function startMatch() {
   document.getElementById('hud').classList.remove('hide');
   IN.slideReq = false; IN.lastCPressAt = -Infinity;
   vmSetWeapon('smg', true);
-  document.getElementById('play').textContent = 'Partida individual';
+  document.getElementById('play').textContent = 'Partida con bots';
   const again = document.getElementById('again');
   again.disabled = false;
   again.textContent = 'Jugar otra vez';

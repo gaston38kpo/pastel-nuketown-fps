@@ -365,7 +365,7 @@ function netShowMainMenu(message) {
   const overLobby = document.getElementById('overLobby');
   if (overLobby) overLobby.hidden = true;
   const play = document.getElementById('play');
-  if (play) { play.textContent = 'Partida individual'; play.disabled = false; }
+  if (play) { play.textContent = 'Partida con bots'; play.disabled = false; }
   const host = document.getElementById('hostGame');
   const join = document.getElementById('joinGame');
   if (host) host.disabled = false;
