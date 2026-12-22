@@ -8,6 +8,8 @@ const CH = {
   legTop: 0.74, torsoTop: 1.40, headC: 1.60, headR: 0.235,
   shoulder: 1.28, armLen: 0.50, hipW: 0.115, legW: 0.155
 };
+/* The rig faces local -Z, so positive X rotation swings a hanging arm forward. */
+const ARM_FIRE_X = 1.42;
 
 function partMesh(build, withLines) {
   const B = new GeoBuilder();
@@ -85,7 +87,8 @@ function buildCharacter(colors) {
     B.box([-0.040, -0.02, 0.10], [0.040, 0.055, 0.26], C(0xe9e2f2));
   }, false);
   gun.position.set(0, -CH.armLen + 0.02, -0.10);
-  gun.rotation.x = Math.PI / 2;
+  gun.rotation.x = -ARM_FIRE_X;
+  gun.rotation.order = 'ZXY';                 // let the anim cancel the arm's inward twist
   armR.add(gun);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0, -0.54);
@@ -257,7 +260,7 @@ function animateCharacter(ch, a, dt, t) {
     ch.root.scale.setScalar(Math.max(0.001, sc));
     ch.legL.rotation.x = -0.5; ch.legR.rotation.x = 0.35;
     ch.armL.rotation.z = 0.9; ch.armR.rotation.z = -1.1;
-    ch.armL.rotation.x = -0.6; ch.armR.rotation.x = -0.4;
+    ch.armL.rotation.x = 0.6; ch.armR.rotation.x = 0.4;
     return;
   }
 
@@ -301,13 +304,14 @@ function animateCharacter(ch, a, dt, t) {
   // --- arms: raised into a firing pose when engaged, swinging otherwise ---
   const aimUp = a.aiming ? 1 : 0;
   a.aimBlend = damp(a.aimBlend, aimUp, 10, dt);
-  const rest = -sw * 0.62, restL = sw * 0.62;
-  const fireX = -1.42 + clamp(-a.aimPitch, -0.7, 0.7);
-  ch.armR.rotation.x = damp(ch.armR.rotation.x, lerp(rest, fireX, a.aimBlend) - a.recoil * 0.55, 16, dt);
-  ch.armL.rotation.x = damp(ch.armL.rotation.x, lerp(restL, fireX + 0.12, a.aimBlend) - a.recoil * 0.35, 16, dt);
+  const rest = sw * 0.62, restL = -sw * 0.62;
+  const fireX = ARM_FIRE_X + clamp(a.aimPitch, -0.7, 0.7);
+  ch.armR.rotation.x = damp(ch.armR.rotation.x, lerp(rest, fireX, a.aimBlend) + a.recoil * 0.55, 16, dt);
+  ch.armL.rotation.x = damp(ch.armL.rotation.x, lerp(restL, fireX + 0.12, a.aimBlend) + a.recoil * 0.35, 16, dt);
   ch.armR.rotation.z = damp(ch.armR.rotation.z, lerp(0.06, -0.30, a.aimBlend), 14, dt);
   ch.armL.rotation.z = damp(ch.armL.rotation.z, lerp(-0.06, 0.46, a.aimBlend), 14, dt);
   ch.armL.rotation.y = damp(ch.armL.rotation.y, lerp(0, -0.55, a.aimBlend), 14, dt);
+  ch.gun.rotation.z = -ch.armR.rotation.z;
 
   // recoil + flinch decay
   a.recoil = Math.max(0, a.recoil - dt * 6.5);
