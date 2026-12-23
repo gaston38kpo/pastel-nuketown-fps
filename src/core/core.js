@@ -4,6 +4,7 @@
 'use strict';
 
 const MAP = globalThis.PASTEL_ITO_MAP;
+const MAP_VIEW_SCALE = MAP && MAP.test ? 1 : Math.sqrt(Math.max(1, Math.max(MAP.bounds.maxX - MAP.bounds.minX, MAP.bounds.maxZ - MAP.bounds.minZ) / 60));
 const AI  = globalThis.PASTEL_ITO_AI;
 
 const QS = new URLSearchParams(location.search);
@@ -359,9 +360,9 @@ function initRenderer() {
   if (renderer.shadowMap.enabled) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(C(0xd7dcf2), 95, 250);
+  scene.fog = new THREE.Fog(C(0xd7dcf2), 95 * MAP_VIEW_SCALE, 250 * MAP_VIEW_SCALE);
 
-  camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.06, 400);
+  camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.06, 400 * MAP_VIEW_SCALE);
   camera.rotation.order = 'YXZ';
 
   addEventListener('resize', () => {
@@ -381,13 +382,15 @@ function initLights() {
   scene.add(hemi);
 
   sunLight = new THREE.DirectionalLight(C(0xfff4d9), 0.52);
-  sunLight.position.set(-34, 46, 26);
+  sunLight.position.set(-34 * MAP_VIEW_SCALE, 46 * MAP_VIEW_SCALE, 26 * MAP_VIEW_SCALE);
   const gfx = GRAPHICS.profile;
   sunLight.castShadow = !SOFTWARE_GPU && gfx.shadows;
   const S = gfx.shadowMapSize;
   sunLight.shadow.mapSize.set(S, S);
   const c = sunLight.shadow.camera;
-  c.left = -46; c.right = 46; c.top = 42; c.bottom = -42; c.near = 1; c.far = 130;
+  c.left = -46 * MAP_VIEW_SCALE; c.right = 46 * MAP_VIEW_SCALE;
+  c.top = 42 * MAP_VIEW_SCALE; c.bottom = -42 * MAP_VIEW_SCALE;
+  c.near = 1; c.far = 130 * MAP_VIEW_SCALE;
   c.updateProjectionMatrix();
   sunLight.shadow.bias = -0.0012;
   sunLight.shadow.normalBias = 0.035;
@@ -455,7 +458,7 @@ function buildSky() {
       sunDir: { value: sunDir }
     }
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(260, 24, 16), mat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(260 * MAP_VIEW_SCALE, 24, 16), mat);
   /* Draw the sky AFTER the town, not before. depthWrite is off, so the
      depth test then rejects every pixel the buildings already cover —
      otherwise this full-screen custom shader runs once for the whole
@@ -481,14 +484,14 @@ function buildSky() {
   const clouds = new THREE.Group(); clouds.renderOrder = -90;
   const clusters = [];
   for (let i = 0; i < 16; i++) {
-    const a = rand(0, TAU), r = rand(110, 210), y = rand(38, 84);
+    const a = rand(0, TAU), r = rand(110, 210) * MAP_VIEW_SCALE, y = rand(38, 84) * MAP_VIEW_SCALE;
     const cluster = new THREE.Group();
     cluster.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
     const n = randi(3, 6), s = rand(20, 40);
     for (let j = 0; j < n; j++) {
       const sp = new THREE.Sprite(cloudMat);
-      sp.position.set(rand(-s, s), rand(-s * 0.16, s * 0.16), rand(-s * 0.3, s * 0.3));
-      const ss = rand(s * 0.75, s * 1.5);
+      sp.position.set(rand(-s, s) * MAP_VIEW_SCALE, rand(-s * 0.16, s * 0.16) * MAP_VIEW_SCALE, rand(-s * 0.3, s * 0.3) * MAP_VIEW_SCALE);
+      const ss = rand(s * 0.75, s * 1.5) * MAP_VIEW_SCALE;
       sp.scale.set(ss, ss * rand(0.5, 0.72), 1);
       cluster.add(sp);
     }

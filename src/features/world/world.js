@@ -135,6 +135,173 @@ function windowPanel(B, o) {
   mk(u0, u1, (v0 + v1) / 2 - 0.04, (v0 + v1) / 2 + 0.04, d0, d1, frame);  // mullion
 }
 
+/* Place A-local geometry in a lot without changing any of the authored
+   house/prop coordinates. A 180-degree Y turn has determinant +1, so face
+   winding stays valid when every vertex is transformed in order. */
+function placedPoint(placement, p) {
+  const dx = placement.dx || 0, dz = placement.dz || 0;
+  return placement.flip ? [dx - p[0], p[1], dz - p[2]] : [dx + p[0], p[1], dz + p[2]];
+}
+function placedBuilder(B, placement) {
+  const p = v => placedPoint(placement, v);
+  return {
+    box(min, max, color, opt) {
+      const a = p(min), b = p(max);
+      B.box([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])],
+            [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])], color, opt);
+    },
+    quad(a, b, c, d, color, noEdge) { B.quad(p(a), p(b), p(c), p(d), color, noEdge); },
+    tri(a, b, c, color, noEdge) { B.tri(p(a), p(b), p(c), color, noEdge); },
+    edge(a, b, color) { B.edge(p(a), p(b), color); }
+  };
+}
+
+/* All dimensions below are House A local coordinates; lots provide both
+   the classic mirror and the four placements in the large town. */
+function drawHouseDressing(B, lot) {
+  const P = placedBuilder(B, lot);
+  const A = lot.style === 'A', F = MAP.consts;
+  const hc = A ? PAL.roofA : PAL.roofB;
+
+  gable(P, -12, 4, -18, -7, F.ROOF, F.ROOF + 2.6, C(hc));
+
+  // chimney
+  P.box([-9.8, F.ROOF, -15.6], [-8.4, F.ROOF + 3.4, -14.2], C(A ? 0xffc9d6 : 0xc8f2dc));
+  P.box([-9.92, F.ROOF + 3.4, -15.72], [-8.28, F.ROOF + 3.7, -14.08], C(PAL.cream));
+
+  const W = o => windowPanel(P, o);
+  const zf = -7.3, dirF = -1;
+  // front, ground and upper floors
+  W({ axis: 'z', at: zf, dir: dirF, u0: -10.6, u1: -8.6, v0: 1.15, v1: 2.35 });
+  W({ axis: 'z', at: zf, dir: dirF, u0: 0.6, u1: 2.6, v0: 1.15, v1: 2.35 });
+  W({ axis: 'z', at: zf, dir: dirF, u0: -11.4, u1: -9.6, v0: 4.35, v1: 5.6 });
+  W({ axis: 'z', at: zf, dir: dirF, u0: 1.4, u1: 3.4, v0: 4.35, v1: 5.6 });
+  // back wall
+  W({ axis: 'z', at: -18, dir: -dirF, u0: -10.2, u1: -8.2, v0: 1.15, v1: 2.35 });
+  W({ axis: 'z', at: -18, dir: -dirF, u0: 1.6, u1: 3.4, v0: 1.15, v1: 2.35 });
+  // east and west walls
+  W({ axis: 'x', at: 4, dir: 1, u0: -16.2, u1: -14.4, v0: 1.15, v1: 2.35 });
+  W({ axis: 'x', at: 4, dir: 1, u0: -11.2, u1: -9.4, v0: 1.15, v1: 2.35 });
+  W({ axis: 'x', at: 4, dir: 1, u0: -16.2, u1: -14.4, v0: 4.35, v1: 5.6 });
+  W({ axis: 'x', at: -12, dir: -1, u0: -17.2, u1: -15.4, v0: 1.15, v1: 2.35 });
+  W({ axis: 'x', at: -12, dir: -1, u0: -17.2, u1: -15.6, v0: 4.35, v1: 5.6 });
+
+  // front door surround, threshold mat, porch lamp and gutters
+  P.box([-5.72, 0, zf - 0.1], [-3.28, 2.42, zf], C(A ? PAL.houseAtrim : PAL.houseBtrim));
+  P.box([-5.5, 0.045, -5.4], [-3.5, 0.09, -4.9], C(A ? 0xffb0c4 : 0x9fd8c4), { noEdge: true });
+  P.box([-4.9, 2.72, -6.2], [-4.1, 2.98, -5.8], C(0xfff3c4));
+  for (const zz of [-18.5, -6.9])
+    P.box([-12.5, F.ROOF - 0.22, zz - 0.12], [4.5, F.ROOF, zz + 0.12], C(PAL.cream), { noEdge: true });
+}
+
+function drawBus(B, placement) {
+  const P = placedBuilder(B, placement);
+  const x0 = -27, x1 = -16.5, z0 = -2.4, z1 = 2.4;
+  const body = C(PAL.bus), trim = C(PAL.busTrim), glass = C(PAL.glass);
+  P.box([x0, 0.62, z0], [x1, 2.55, z1], body, { top: Cx(PAL.bus, 1.05) });
+  P.box([x0 + 0.15, 2.55, z0 + 0.15], [x1 - 0.15, 2.88, z1 - 0.15], Cx(PAL.bus, 1.06));
+  // snub nose with a rounded top-front edge (noEdge: it blends into the body)
+  P.box([x0 - 0.34, 0.62, z0 + 0.2], [x0 + 0.35, 1.95, z1 - 0.2], Cx(PAL.bus, 0.97));
+  arcBand(P, 'z', z0 + 0.2, z1 - 0.2, x0 + 0.05, 1.95, 0, 0.39, Math.PI * 0.5, Math.PI, 7,
+          Cx(PAL.bus, 0.97), true);
+  P.box([x0 - 0.34, 1.95, z0 + 0.2], [x0 + 0.05, 2.34, z1 - 0.2], Cx(PAL.bus, 0.99), { skip: { nx: 1 } });
+  // window strip both sides
+  for (const zz of [z0, z1 - 0.12]) {
+    for (let i = 0; i < 6; i++) {
+      const a = x0 + 0.9 + i * 1.55;
+      P.box([a, 1.5, zz - 0.06], [a + 1.2, 2.32, zz + 0.18], glass);
+    }
+  }
+  P.box([x0, 1.32, z0 - 0.06], [x1, 1.5, z1 + 0.06], trim, { noEdge: true });
+  P.box([x0 - 0.1, 0.5, z0 - 0.08], [x1 + 0.1, 0.72, z1 + 0.08], trim);
+  P.box([x1 - 0.1, 0.9, z0 + 0.3], [x1 + 0.22, 2.3, z1 - 0.3], glass);
+  // wheels, each under an arched fender
+  for (const wx of [x0 + 1.7, x1 - 1.9]) {
+    for (const wz of [z0 + 0.15, z1 - 0.15]) {
+      ngonPrism(P, 'z', wz - 0.28, wz + 0.28, wx, 0.62, 0.62, 10, C(PAL.tyre), 0.31);
+      ngonPrism(P, 'z', wz - 0.30, wz + 0.30, wx, 0.62, 0.26, 8, C(0xf7efe6), 0.39);
+      const zo = wz > 0 ? 0.02 : -0.32;
+      arcBand(P, 'z', wz - 0.30 + zo, wz + 0.30 + zo, wx, 0.62, 0.74, 0.94, 0.15, Math.PI - 0.15, 9,
+              Cx(PAL.bus, 0.92));
+    }
+  }
+  // candy-stripe bumper along the nose
+  for (let i = 0; i < 9; i++) {
+    const za = lerp(z0 + 0.1, z1 - 0.1, i / 9), zb = lerp(z0 + 0.1, z1 - 0.1, (i + 1) / 9);
+    P.box([x0 - 0.42, 0.50, za], [x0 - 0.20, 0.86, zb], C(i % 2 ? 0xffb7c5 : 0xfff8f0));
+  }
+  // roof hatch + lights
+  P.box([-23.4, 2.88, -0.6], [-22.2, 3.0, 0.6], C(0xffd0d8));
+  for (const zz of [z0 + 0.5, z1 - 0.5]) P.box([x0 - 0.3, 1.5, zz - 0.18], [x0 - 0.18, 1.85, zz + 0.18], C(0xfff3c4));
+}
+
+function drawTruck(B, placement) {
+  const P = placedBuilder(B, placement);
+  const x0 = 17, x1 = 25, z0 = -2.1, z1 = 2.1;
+  const body = C(PAL.truck), glass = C(PAL.glass);
+  P.box([x0, 0.55, z0], [x1, 1.35, z1], body, { top: Cx(PAL.truck, 1.05) });
+  P.box([x0 + 0.4, 1.35, z0], [x0 + 3.5, 2.35, z1], Cx(PAL.truck, 1.03));
+  P.box([x0 + 0.62, 1.6, z0 - 0.07], [x0 + 3.3, 2.18, z1 + 0.07], glass);
+  P.box([x0 + 3.6, 1.35, z0], [x1 - 0.2, 1.62, z0 + 0.22], Cx(PAL.truck, 0.96));
+  P.box([x0 + 3.6, 1.35, z1 - 0.22], [x1 - 0.2, 1.62, z1], Cx(PAL.truck, 0.96));
+  P.box([x1 - 0.2, 1.35, z0], [x1, 1.62, z1], Cx(PAL.truck, 0.96));
+  P.box([x0 + 3.55, 1.3, z0 + 0.2], [x1 - 0.2, 1.4, z1 - 0.2], C(0xffc9c0), { noEdge: true });
+  for (let i = 0; i < 7; i++) {
+    const za = lerp(z0 - 0.05, z1 + 0.05, i / 7), zb = lerp(z0 - 0.05, z1 + 0.05, (i + 1) / 7);
+    P.box([x0 - 0.24, 0.72, za], [x0, 1.15, zb], C(i % 2 ? 0xffe9a8 : 0xfff8f0));
+  }
+  for (const wx of [x0 + 1.5, x1 - 1.5]) {
+    for (const wz of [z0 + 0.1, z1 - 0.1]) {
+      ngonPrism(P, 'z', wz - 0.26, wz + 0.26, wx, 0.55, 0.55, 10, C(PAL.tyre), 0.31);
+      ngonPrism(P, 'z', wz - 0.28, wz + 0.28, wx, 0.55, 0.23, 8, C(0xf7efe6), 0.39);
+      const zo = wz > 0 ? 0.02 : -0.30;
+      arcBand(P, 'z', wz - 0.28 + zo, wz + 0.28 + zo, wx, 0.55, 0.66, 0.86, 0.12, Math.PI - 0.12, 9,
+              Cx(PAL.truck, 0.93));
+    }
+  }
+  // rounded cab roof: a shallow dome struck from well below the roofline
+  const rr = 2.75, cy = 2.35 - 2.60, half = Math.asin(Math.min(1, (z1 - z0) / 2 / rr));
+  arcBand(P, 'x', x0 + 0.4, x0 + 3.5, cy, 0, rr - 0.16, rr, -half, half, 10,
+          Cx(PAL.truck, 1.06), true);
+  for (const zz of [z0 + 0.45, z1 - 0.45]) P.box([x0 - 0.24, 1.15, zz - 0.2], [x0 - 0.1, 1.45, zz + 0.2], C(0xfff3c4));
+}
+
+function drawHouseInterior(B, lot) {
+  const P = placedBuilder(B, lot);
+  const A = lot.style === 'A';
+  const box = (x0, y0, z0, x1, y1, z1, col, opt) => P.box([x0, y0, z0], [x1, y1, z1], col, opt);
+  const wood = C(PAL.wood), rugA = C(A ? 0xffd3e2 : 0xcfeadf), rugB = C(A ? 0xffe9a8 : 0xbfe3f5);
+  const cream = C(PAL.cream);
+
+  // ground floor: rug, couch, coffee table, sideboard, wall art
+  box(-10.6, 0.01, -16.4, -5.4, 0.03, -12.6, rugA, { top: rugA, noEdge: true });
+  box(-10.2, 0.035, -16.0, -5.8, 0.05, -13.0, rugB, { top: rugB, noEdge: true });
+  box(-10.9, 0.0, -16.9, -9.5, 0.62, -13.2, C(A ? 0xffb7c5 : 0xa8dcf0));
+  box(-11.0, 0.62, -16.9, -10.4, 1.28, -13.2, C(A ? 0xff9aa2 : 0x8fd0e8));
+  box(-8.6, 0.0, -15.4, -7.0, 0.42, -14.0, wood, { top: C(0xf3dfc4) });
+  box(-8.2, 0.42, -15.0, -7.6, 0.60, -14.6, C(0xfff3c4), { noEdge: true });
+  box(-5.6, 0.0, -17.6, -3.2, 1.05, -17.2, wood, { top: C(0xf3dfc4) });
+  box(-5.2, 1.05, -17.5, -4.8, 1.42, -17.3, C(0xffb7c5), { noEdge: true });
+  for (let i = 0; i < 3; i++)
+    box(-9.4 + i * 1.5, 1.6, -17.78, -8.6 + i * 1.5, 2.4, -17.72,
+        C([0xffefa8, 0xd4c5f9, 0xb8f2d8][i]));
+  // kitchen counter along the east wall
+  box(1.2, 0.0, -16.8, 3.4, 0.92, -13.6, cream, { top: C(0xf7efe6) });
+  box(1.3, 0.92, -16.7, 3.3, 0.98, -13.7, C(A ? 0xffc9d6 : 0xc8f2dc), { noEdge: true });
+  box(1.6, 1.9, -17.7, 3.4, 2.6, -17.6, cream);
+
+  // upper floor: bed, rug, dresser, poster
+  const F1 = MAP.consts.F1;
+  box(-10.8, F1 + 0.01, -16.6, -6.6, F1 + 0.03, -13.4, rugB, { top: rugB, noEdge: true });
+  box(-11.0, F1, -16.9, -8.6, F1 + 0.52, -14.2, cream, { top: C(0xfdf3ea) });
+  box(-11.0, F1 + 0.52, -16.9, -8.6, F1 + 0.74, -14.4,
+      C(A ? 0xffd3e2 : 0xbfe3f5), { top: C(A ? 0xffe3ec : 0xd4eefb) });
+  box(-11.0, F1 + 0.74, -16.9, -9.9, F1 + 0.96, -16.2, cream);
+  box(-6.2, F1, -17.6, -4.2, F1 + 0.95, -17.1, wood, { top: C(0xf3dfc4) });
+  box(-5.9, F1 + 0.95, -17.5, -5.3, F1 + 1.22, -17.2, C(0xb8f2d8), { noEdge: true });
+  box(-2.8, F1 + 1.5, -17.78, -1.0, F1 + 2.5, -17.72, C(A ? 0xffb7c5 : 0xa8dcf0));
+}
+
 /* ---------------------------------------------------------------- */
 function buildWorld() {
   if (MAP.test) return buildTestWorld();
@@ -142,34 +309,56 @@ function buildWorld() {
   const grp = new THREE.Group();
 
   /* ================= GROUND ================= */
+  const BND = MAP.bounds, L = MAP.layout, ms = L.mainStreet, cs = L.crossStreet;
+  const padMinX = BND.minX - 1.5, padMaxX = BND.maxX + 1.5;
+  const padMinZ = BND.minZ - 1.5, padMaxZ = BND.maxZ + 1.5;
   const sand = C(PAL.sand), sandD = C(PAL.sandDeep);
   // far enough that its edge is always past fog-far, so the horizon is clean
-  B.box([-600, -1.2, -600], [600, -0.03, 600], sandD, { top: sand, noEdge: true });
+  const groundHalf = 600 * MAP_VIEW_SCALE;
+  B.box([-groundHalf, -1.2, -groundHalf], [groundHalf, -0.03, groundHalf], sandD, { top: sand, noEdge: true });
 
   // the town pad — a paler concrete apron so the play space reads apart
-  B.box([-31.5, -0.03, -21.5], [31.5, 0.0, 21.5], C(0xf1e6d5), { top: C(0xf3ead9), noEdge: true });
+  B.box([padMinX, -0.03, padMinZ], [padMaxX, 0.0, padMaxZ], C(0xf1e6d5), { top: C(0xf3ead9), noEdge: true });
 
-  // lawns (pale sage) in the four yard quadrants
   const lawn = C(0xd8ecc8), lawn2 = C(0xcfe7bd);
-  const lawns = [[-18.5, -12.5, 8.5, -5.3], [-30, -12.5, -18.5, -5.3], [8.5, -12.5, 30, -5.3]];
-  for (const [x0, z0, x1, z1] of lawns) {
+  for (const [x0, z0, x1, z1] of L.lawns)
     B.box([x0, 0.0, z0], [x1, 0.035, z1], lawn2, { top: lawn, noEdge: true });
-    B.box([-x1, 0.0, -z1], [-x0, 0.035, -z0], lawn2, { top: lawn, noEdge: true });
+
+  // Main avenue, with the classic full-width sidewalks when there is no
+  // crossroad. At a crossroad the corner patches below complete the walks.
+  B.box([padMinX, 0.0, ms.z0], [padMaxX, 0.045, ms.z1], C(PAL.road), { top: C(PAL.road), noEdge: true });
+  const walkColor = () => C(0xdcd5e8), walkTop = () => C(PAL.walk);
+  const mainWalkSpans = cs ? [[padMinX, cs.x0 - cs.walkOuter], [cs.x1 + cs.walkOuter, padMaxX]]
+                           : [[padMinX, padMaxX]];
+  for (const [x0, x1] of mainWalkSpans) {
+    B.box([x0, 0.0, ms.z1], [x1, 0.16, ms.walkOuter], walkColor(), { top: walkTop(), noEdge: true });
+    B.box([x0, 0.0, -ms.walkOuter], [x1, 0.16, ms.z0], walkColor(), { top: walkTop(), noEdge: true });
+  }
+  for (let x = padMinX + 2.5; x < padMaxX - 2.5; x += 4.6)
+    B.box([x, 0.046, -0.18], [x + 2.4, 0.055, 0.18], C(PAL.roadLine), { noEdge: true });
+
+  if (cs) {
+    // The two road segments meet the avenue without coplanar overlap.
+    for (const [z0, z1] of [[padMinZ, ms.z0], [ms.z1, padMaxZ]])
+      B.box([cs.x0, 0.0, z0], [cs.x1, 0.045, z1], C(PAL.road), { top: C(PAL.road), noEdge: true });
+    const crossWalks = [[cs.x0 - cs.walkOuter, cs.x0], [cs.x1, cs.x1 + cs.walkOuter]];
+    for (const [x0, x1] of crossWalks) {
+      for (const [z0, z1] of [[padMinZ, -ms.walkOuter], [ms.walkOuter, padMaxZ]])
+        B.box([x0, 0.0, z0], [x1, 0.16, z1], walkColor(), { top: walkTop(), noEdge: true });
+      for (const [z0, z1] of [[-ms.walkOuter, ms.z0], [ms.z1, ms.walkOuter]])
+        B.box([x0, 0.0, z0], [x1, 0.16, z1], walkColor(), { top: walkTop(), noEdge: true });
+    }
+    for (let z = padMinZ + 2.5; z < padMaxZ - 2.5; z += 4.6) {
+      if (Math.abs(z) < 6) continue;
+      B.box([-0.18, 0.046, z], [0.18, 0.055, z + 2.4], C(PAL.roadLine), { noEdge: true });
+    }
   }
 
-  // street + curbs + markings
-  B.box([-31.5, 0.0, -4], [31.5, 0.045, 4], C(PAL.road), { top: C(PAL.road), noEdge: true });
-  for (const s of [-1, 1]) {
-    B.box([-31.5, 0.0, s > 0 ? 4 : -5.5], [31.5, 0.16, s > 0 ? 5.5 : -4], C(0xdcd5e8), { top: C(PAL.walk), noEdge: true });
-  }
-  for (let x = -29; x < 30; x += 4.6)
-    B.box([x, 0.046, -0.18], [x + 2.4, 0.055, 0.18], C(PAL.roadLine), { noEdge: true });
   // driveways in front of each house
-  for (const s of [-1, 1]) {
-    const x0 = s > 0 ? -6.4 : -2.6, x1 = s > 0 ? 2.6 : 6.4;
-    const z0 = s > 0 ? -5.5 : 4, z1 = s > 0 ? -4 : 5.5;
-    B.box([x0, 0.0, s > 0 ? -5.4 : 5.4], [x1, 0.05, s > 0 ? -4.9 : 5.9], C(0xe9e0f0), { noEdge: true });
-    B.box([x0, 0.0, z0 - (s > 0 ? 0 : 0)], [x1, 0.17, z1], C(0xe9e0f0), { noEdge: true });
+  for (const lot of MAP.lots) {
+    const P = placedBuilder(B, lot);
+    P.box([-6.4, 0.0, -5.4], [2.6, 0.05, -4.9], C(0xe9e0f0), { noEdge: true });
+    P.box([-6.4, 0.0, -5.5], [2.6, 0.17, -4], C(0xe9e0f0), { noEdge: true });
   }
 
   /* ================= SOLIDS FROM THE MAP SPEC ================= */
@@ -264,143 +453,15 @@ function buildWorld() {
   }
 
   /* ================= HOUSE DRESSING ================= */
-  for (const s of [1, -1]) {
-    const A = s > 0, hc = A ? PAL.roofA : PAL.roofB;
-    const mx = (v) => s > 0 ? v : -v;
-    const F = MAP.consts;
+  for (const lot of MAP.lots) drawHouseDressing(B, lot);
 
-    // pitched roof over the flat roof slab
-    if (s > 0) gable(B, -12, 4, -18, -7, F.ROOF, F.ROOF + 2.6, C(hc));
-    else       gable(B, -4, 12, 7, 18, F.ROOF, F.ROOF + 2.6, C(hc));
-
-    // chimney
-    const chx = s > 0 ? [-9.8, -8.4] : [8.4, 9.8];
-    const chz = s > 0 ? [-15.6, -14.2] : [14.2, 15.6];
-    B.box([chx[0], F.ROOF, chz[0]], [chx[1], F.ROOF + 3.4, chz[1]], C(A ? 0xffc9d6 : 0xc8f2dc));
-    B.box([chx[0] - 0.12, F.ROOF + 3.4, chz[0] - 0.12], [chx[1] + 0.12, F.ROOF + 3.7, chz[1] + 0.12], C(PAL.cream));
-
-    // ---- windows (mirrored coordinates handled by sign) ----
-    const zf = mx(-7) + (s > 0 ? -0.3 : 0.3);      // outer face of front wall
-    const dirF = s > 0 ? -1 : 1;
-    const W = (o) => windowPanel(B, o);
-    const ux = (a, b) => s > 0 ? [a, b] : [-b, -a];
-
-    // front, ground
-    let p = ux(-10.6, -8.6); W({ axis: 'z', at: zf, dir: dirF, u0: p[0], u1: p[1], v0: 1.15, v1: 2.35 });
-    p = ux(0.6, 2.6);       W({ axis: 'z', at: zf, dir: dirF, u0: p[0], u1: p[1], v0: 1.15, v1: 2.35 });
-    // front, upper
-    p = ux(-11.4, -9.6);    W({ axis: 'z', at: zf, dir: dirF, u0: p[0], u1: p[1], v0: 4.35, v1: 5.6 });
-    p = ux(1.4, 3.4);       W({ axis: 'z', at: zf, dir: dirF, u0: p[0], u1: p[1], v0: 4.35, v1: 5.6 });
-    // back wall
-    const zb = mx(-18) + (s > 0 ? 0 : 0), dirB = s > 0 ? -1 : 1;
-    const zbo = s > 0 ? -18 : 18;
-    p = ux(-10.2, -8.2);    W({ axis: 'z', at: zbo, dir: -dirF, u0: p[0], u1: p[1], v0: 1.15, v1: 2.35 });
-    p = ux(1.6, 3.4);       W({ axis: 'z', at: zbo, dir: -dirF, u0: p[0], u1: p[1], v0: 1.15, v1: 2.35 });
-    // east wall (x = 4 for A)
-    const xe = s > 0 ? 4 : -4, dirE = s > 0 ? 1 : -1;
-    let q = ux(-16.2, -14.4); W({ axis: 'x', at: xe, dir: dirE, u0: q[0], u1: q[1], v0: 1.15, v1: 2.35 });
-    q = ux(-11.2, -9.4);      W({ axis: 'x', at: xe, dir: dirE, u0: q[0], u1: q[1], v0: 1.15, v1: 2.35 });
-    q = ux(-16.2, -14.4);     W({ axis: 'x', at: xe, dir: dirE, u0: q[0], u1: q[1], v0: 4.35, v1: 5.6 });
-    // west wall (x = -12 for A)
-    const xw = s > 0 ? -12 : 12, dirW = s > 0 ? -1 : 1;
-    q = ux(-17.2, -15.4);     W({ axis: 'x', at: xw, dir: dirW, u0: q[0], u1: q[1], v0: 1.15, v1: 2.35 });
-    q = ux(-17.2, -15.6);     W({ axis: 'x', at: xw, dir: dirW, u0: q[0], u1: q[1], v0: 4.35, v1: 5.6 });
-
-    // front door surround + threshold mat
-    const dx = ux(-5.72, -3.28);
-    B.box([dx[0], 0, zf - (s > 0 ? 0.1 : 0)], [dx[1], 2.42, zf + (s > 0 ? 0 : 0.1)], C(A ? PAL.houseAtrim : PAL.houseBtrim));
-    const dm = ux(-5.5, -3.5);
-    B.box([dm[0], 0.045, mx(-5.4)], [dm[1], 0.09, mx(-4.9)], C(A ? 0xffb0c4 : 0x9fd8c4), { noEdge: true });
-
-    // porch ceiling lamp + house number plaque
-    const lx = ux(-4.9, -4.1);
-    B.box([lx[0], 2.72, mx(-6.2)], [lx[1], 2.98, mx(-5.8)], C(0xfff3c4));
-
-    // gutter line under the eaves
-    const gx = s > 0 ? [-12.5, 4.5] : [-4.5, 12.5];
-    for (const zz of (s > 0 ? [-18.5, -6.9] : [6.9, 18.5]))
-      B.box([gx[0], F.ROOF - 0.22, zz - 0.12], [gx[1], F.ROOF, zz + 0.12], C(PAL.cream), { noEdge: true });
-  }
-
-  /* ================= BUS (west end) ================= */
-  {
-    const x0 = -27, x1 = -16.5, z0 = -2.4, z1 = 2.4;
-    const body = C(PAL.bus), trim = C(PAL.busTrim), glass = C(PAL.glass);
-    B.box([x0, 0.62, z0], [x1, 2.55, z1], body, { top: Cx(PAL.bus, 1.05) });
-    B.box([x0 + 0.15, 2.55, z0 + 0.15], [x1 - 0.15, 2.88, z1 - 0.15], Cx(PAL.bus, 1.06));   // roof cap
-    // snub nose with a rounded top-front edge (noEdge: it blends into the body)
-    B.box([x0 - 0.34, 0.62, z0 + 0.2], [x0 + 0.35, 1.95, z1 - 0.2], Cx(PAL.bus, 0.97));
-    arcBand(B, 'z', z0 + 0.2, z1 - 0.2, x0 + 0.05, 1.95, 0, 0.39, Math.PI * 0.5, Math.PI, 7,
-            Cx(PAL.bus, 0.97), true);
-    B.box([x0 - 0.34, 1.95, z0 + 0.2], [x0 + 0.05, 2.34, z1 - 0.2], Cx(PAL.bus, 0.99), { skip: { nx: 1 } });
-    // window strip both sides
-    for (const zz of [z0, z1 - 0.12]) {
-      for (let i = 0; i < 6; i++) {
-        const a = x0 + 0.9 + i * 1.55;
-        B.box([a, 1.5, zz - 0.06], [a + 1.2, 2.32, zz + 0.18], glass);
-      }
-    }
-    B.box([x0, 1.32, z0 - 0.06], [x1, 1.5, z1 + 0.06], trim, { noEdge: true });     // belt line
-    B.box([x0 - 0.1, 0.5, z0 - 0.08], [x1 + 0.1, 0.72, z1 + 0.08], trim);          // skirt
-    B.box([x1 - 0.1, 0.9, z0 + 0.3], [x1 + 0.22, 2.3, z1 - 0.3], glass);           // rear window
-    // wheels, each under an arched fender
-    for (const wx of [x0 + 1.7, x1 - 1.9]) {
-      for (const wz of [z0 + 0.15, z1 - 0.15]) {
-        ngonPrism(B, 'z', wz - 0.28, wz + 0.28, wx, 0.62, 0.62, 10, C(PAL.tyre), 0.31);
-        ngonPrism(B, 'z', wz - 0.30, wz + 0.30, wx, 0.62, 0.26, 8, C(0xf7efe6), 0.39);   // hub
-        const zo = wz > 0 ? 0.02 : -0.32;
-        arcBand(B, 'z', wz - 0.30 + zo, wz + 0.30 + zo, wx, 0.62, 0.74, 0.94, 0.15, Math.PI - 0.15, 9,
-                Cx(PAL.bus, 0.92));
-      }
-    }
-    // candy-stripe bumper along the nose
-    for (let i = 0; i < 9; i++) {
-      const za = lerp(z0 + 0.1, z1 - 0.1, i / 9), zb = lerp(z0 + 0.1, z1 - 0.1, (i + 1) / 9);
-      B.box([x0 - 0.42, 0.50, za], [x0 - 0.20, 0.86, zb], C(i % 2 ? 0xffb7c5 : 0xfff8f0));
-    }
-    // roof hatch + lights
-    B.box([-23.4, 2.88, -0.6], [-22.2, 3.0, 0.6], C(0xffd0d8));
-    for (const zz of [z0 + 0.5, z1 - 0.5]) B.box([x0 - 0.3, 1.5, zz - 0.18], [x0 - 0.18, 1.85, zz + 0.18], C(0xfff3c4));
-  }
-
-  /* ================= PICKUP TRUCK (east end) ================= */
-  {
-    const x0 = 17, x1 = 25, z0 = -2.1, z1 = 2.1;
-    const body = C(PAL.truck), glass = C(PAL.glass);
-    B.box([x0, 0.55, z0], [x1, 1.35, z1], body, { top: Cx(PAL.truck, 1.05) });           // chassis
-    B.box([x0 + 0.4, 1.35, z0], [x0 + 3.5, 2.35, z1], Cx(PAL.truck, 1.03));              // cab
-    B.box([x0 + 0.62, 1.6, z0 - 0.07], [x0 + 3.3, 2.18, z1 + 0.07], glass);              // cab glass
-    B.box([x0 + 3.6, 1.35, z0], [x1 - 0.2, 1.62, z0 + 0.22], Cx(PAL.truck, 0.96));       // bed walls
-    B.box([x0 + 3.6, 1.35, z1 - 0.22], [x1 - 0.2, 1.62, z1], Cx(PAL.truck, 0.96));
-    B.box([x1 - 0.2, 1.35, z0], [x1, 1.62, z1], Cx(PAL.truck, 0.96));
-    B.box([x0 + 3.55, 1.3, z0 + 0.2], [x1 - 0.2, 1.4, z1 - 0.2], C(0xffc9c0), { noEdge: true });
-    for (let i = 0; i < 7; i++) {                                                        // striped bumper
-      const za = lerp(z0 - 0.05, z1 + 0.05, i / 7), zb = lerp(z0 - 0.05, z1 + 0.05, (i + 1) / 7);
-      B.box([x0 - 0.24, 0.72, za], [x0, 1.15, zb], C(i % 2 ? 0xffe9a8 : 0xfff8f0));
-    }
-    for (const wx of [x0 + 1.5, x1 - 1.5]) {
-      for (const wz of [z0 + 0.1, z1 - 0.1]) {
-        ngonPrism(B, 'z', wz - 0.26, wz + 0.26, wx, 0.55, 0.55, 10, C(PAL.tyre), 0.31);
-        ngonPrism(B, 'z', wz - 0.28, wz + 0.28, wx, 0.55, 0.23, 8, C(0xf7efe6), 0.39);   // hub
-        const zo = wz > 0 ? 0.02 : -0.30;
-        arcBand(B, 'z', wz - 0.28 + zo, wz + 0.28 + zo, wx, 0.55, 0.66, 0.86, 0.12, Math.PI - 0.12, 9,
-                Cx(PAL.truck, 0.93));                                                     // swept fender
-      }
-    }
-    // rounded cab roof: a shallow dome struck from well below the roofline
-    // so the arc actually spans the cab width instead of nubbing the centre
-    {
-      const rr = 2.75, cy = 2.35 - 2.60, half = Math.asin(Math.min(1, (z1 - z0) / 2 / rr));
-      arcBand(B, 'x', x0 + 0.4, x0 + 3.5, cy, 0, rr - 0.16, rr, -half, half, 10,
-              Cx(PAL.truck, 1.06), true);
-    }
-    for (const zz of [z0 + 0.45, z1 - 0.45]) B.box([x0 - 0.24, 1.15, zz - 0.2], [x0 - 0.1, 1.45, zz + 0.2], C(0xfff3c4));
-  }
+  /* ================= VEHICLES ================= */
+  drawBus(B, L.vehicles.bus);
+  drawTruck(B, L.vehicles.truck);
 
   /* ================= POWER POLES + WIRES ================= */
   const poleTops = [];
-  for (const px of [-24, -8, 8, 24]) {
-    const pz = px % 16 === 0 ? -6.6 : 6.6;
+  for (const [px, pz] of L.poles) {
     ngonPrism(B, 'y', 0, 7.6, px, pz, 0.19, 6, C(PAL.wood));
     B.box([px - 1.5, 6.9, pz - 0.12], [px + 1.5, 7.1, pz + 0.12], C(PAL.wood));
     B.box([px - 1.2, 7.1, pz - 0.1], [px - 1.0, 7.3, pz + 0.1], C(0xdfeef7));
@@ -410,10 +471,14 @@ function buildWorld() {
 
   /* ================= DESERT DRESSING ================= */
   // cacti + rocks + dry bushes outside the walls
+  const halfX = (BND.maxX - BND.minX) / 2, halfZ = (BND.maxZ - BND.minZ) / 2;
+  const maxHalf = Math.max(halfX, halfZ), classic = MAP.id === 'classic';
+  const desertR0 = classic ? 36 : maxHalf + 6;
+  const desertR1 = classic ? 120 : desertR0 * 3.3;
   for (let i = 0; i < 46; i++) {
-    const a = rand(0, TAU), r = rand(36, 120);
+    const a = rand(0, TAU), r = rand(desertR0, desertR1);
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8;
-    if (Math.abs(x) < 34 && Math.abs(z) < 24) continue;
+    if (Math.abs(x) < halfX + 4 && Math.abs(z) < halfZ + 4) continue;
     const kind = rng();
     if (kind < 0.34) {                              // cactus
       const h = rand(1.8, 4.2), g = C(0xbfe3c4);
@@ -437,7 +502,7 @@ function buildWorld() {
 
   /* ================= THE NUKE TOWER (the arena's landmark) */
   {
-    const tx = -6, tz = -74, h = 34;
+    const tx = L.tower.x, tz = L.tower.z, h = L.tower.h;
     const steel = C(0xe3d9ee);
     for (const [ox, oz] of [[-2.4, -2.4], [2.4, -2.4], [2.4, 2.4], [-2.4, 2.4]]) {
       // legs taper inward as they rise
@@ -459,62 +524,22 @@ function buildWorld() {
 
   /* ---- roadside sign: WELCOME TO PASTEL ITO ---- */
   {
-    const sx = 28.5, sz = -8.5;
+    const sx = L.sign.x, sz = L.sign.z;
     ngonPrism(B, 'y', 0, 3.2, sx - 1.6, sz, 0.16, 6, C(PAL.wood));
     ngonPrism(B, 'y', 0, 3.2, sx + 1.6, sz, 0.16, 6, C(PAL.wood));
     B.box([sx - 2.1, 1.9, sz - 0.14], [sx + 2.1, 3.5, sz + 0.14], C(0xfff3c4), { top: C(0xfff8dc) });
     B.box([sx - 1.85, 2.1, sz - 0.2], [sx + 1.85, 3.3, sz - 0.14], C(0xffb7c5));
   }
 
-  /* ================= INTERIORS =================
-     Both houses were bare boxes inside, which is where the map stopped
-     feeling like a place. None of this collides — it is dressing, drawn
-     into the same merged mesh, so it costs nothing on a fill-rate-bound
-     renderer. Mirrored through the origin like everything else. */
-  for (const s of [1, -1]) {
-    const A = s > 0;
-    const m = (x, z) => s > 0 ? [x, z] : [-x, -z];     // mirror a point
-    const box = (x0, y0, z0, x1, y1, z1, col, opt) => {
-      const [ax, az] = m(x0, z0), [bx, bz] = m(x1, z1);
-      B.box([Math.min(ax, bx), y0, Math.min(az, bz)],
-            [Math.max(ax, bx), y1, Math.max(az, bz)], col, opt);
-    };
-    const wood = C(PAL.wood), rugA = C(A ? 0xffd3e2 : 0xcfeadf), rugB = C(A ? 0xffe9a8 : 0xbfe3f5);
-    const cream = C(PAL.cream);
-
-    // --- ground floor: rug, couch, coffee table, sideboard, wall art ---
-    box(-10.6, 0.01, -16.4, -5.4, 0.03, -12.6, rugA, { top: rugA, noEdge: true });
-    box(-10.2, 0.035, -16.0, -5.8, 0.05, -13.0, rugB, { top: rugB, noEdge: true });
-    box(-10.9, 0.0, -16.9, -9.5, 0.62, -13.2, C(A ? 0xffb7c5 : 0xa8dcf0));          // couch base
-    box(-11.0, 0.62, -16.9, -10.4, 1.28, -13.2, C(A ? 0xff9aa2 : 0x8fd0e8));        // couch back
-    box(-8.6, 0.0, -15.4, -7.0, 0.42, -14.0, wood, { top: C(0xf3dfc4) });           // coffee table
-    box(-8.2, 0.42, -15.0, -7.6, 0.60, -14.6, C(0xfff3c4), { noEdge: true });       // a vase on it
-    box(-5.6, 0.0, -17.6, -3.2, 1.05, -17.2, wood, { top: C(0xf3dfc4) });           // sideboard
-    box(-5.2, 1.05, -17.5, -4.8, 1.42, -17.3, C(0xffb7c5), { noEdge: true });       // lamp
-    for (let i = 0; i < 3; i++)                                                      // framed pictures
-      box(-9.4 + i * 1.5, 1.6, -17.78, -8.6 + i * 1.5, 2.4, -17.72,
-          C([0xffefa8, 0xd4c5f9, 0xb8f2d8][i]));
-    // kitchen counter along the east wall
-    box(1.2, 0.0, -16.8, 3.4, 0.92, -13.6, cream, { top: C(0xf7efe6) });
-    box(1.3, 0.92, -16.7, 3.3, 0.98, -13.7, C(A ? 0xffc9d6 : 0xc8f2dc), { noEdge: true });
-    box(1.6, 1.9, -17.7, 3.4, 2.6, -17.6, cream);                                    // wall cupboard
-
-    // --- upper floor: bed, rug, dresser, poster ---
-    const F1 = MAP.consts.F1;
-    box(-10.8, F1 + 0.01, -16.6, -6.6, F1 + 0.03, -13.4, rugB, { top: rugB, noEdge: true });
-    box(-11.0, F1, -16.9, -8.6, F1 + 0.52, -14.2, cream, { top: C(0xfdf3ea) });      // bed base
-    box(-11.0, F1 + 0.52, -16.9, -8.6, F1 + 0.74, -14.4,
-        C(A ? 0xffd3e2 : 0xbfe3f5), { top: C(A ? 0xffe3ec : 0xd4eefb) });            // duvet
-    box(-11.0, F1 + 0.74, -16.9, -9.9, F1 + 0.96, -16.2, cream);                     // pillow
-    box(-6.2, F1, -17.6, -4.2, F1 + 0.95, -17.1, wood, { top: C(0xf3dfc4) });        // dresser
-    box(-5.9, F1 + 0.95, -17.5, -5.3, F1 + 1.22, -17.2, C(0xb8f2d8), { noEdge: true });
-    box(-2.8, F1 + 1.5, -17.78, -1.0, F1 + 2.5, -17.72, C(A ? 0xffb7c5 : 0xa8dcf0)); // poster
-  }
+  /* ================= INTERIORS ================= */
+  for (const lot of MAP.lots) drawHouseInterior(B, lot);
 
   /* Chunk along the street axis so looking one way culls the other end.
      The ground slab lands in the middle chunk; its bounding sphere is huge,
      so that chunk simply never culls — which is correct, you always see it. */
-  const CUTS = [-16, -5, 5, 16];
+  const chunkCount = Math.max(4, Math.round((BND.maxX - BND.minX) / 12));
+  const CUTS = [];
+  for (let i = 1; i < chunkCount; i++) CUTS.push(lerp(BND.minX, BND.maxX, i / chunkCount));
   const meshes = B.meshChunks(CUTS);
   const lineSets = B.lineChunks(CUTS, 0.42);
   for (const m of meshes) grp.add(m);
@@ -629,16 +654,18 @@ function buildMagic() {
   const F = MAP.consts;
   const tex = ensureMoteTexture();
 
-  /* emitter sites, mirrored through the origin like the rest of the map */
   const sites = [];
-  for (const s of [1, -1]) {
-    sites.push({ k: 'firefly', x: s * -4.5,  y: 2.62,        z: s * -6.0, c: 0xffe9a0 });
-    sites.push({ k: 'puff',    x: s * -9.1,  y: F.ROOF + 3.8, z: s * -14.9, c: s > 0 ? 0xffd6e6 : 0xd7e6ff });
+  for (const lot of MAP.lots) {
+    const firefly = placedPoint(lot, [-4.5, 2.62, -6.0]);
+    const puff = placedPoint(lot, [-9.1, F.ROOF + 3.8, -14.9]);
+    sites.push({ k: 'firefly', x: firefly[0], y: firefly[1], z: firefly[2], c: 0xffe9a0 });
+    sites.push({ k: 'puff', x: puff[0], y: puff[1], z: puff[2], c: lot.style === 'A' ? 0xffd6e6 : 0xd7e6ff });
   }
-  sites.push({ k: 'bubble', x: -16.7, y: 0.55, z:  1.5, c: 0xd8f2ff });   // bus exhaust
-  sites.push({ k: 'bubble', x:  25.2, y: 0.60, z: -1.4, c: 0xffe0ee });   // truck exhaust
-  sites.push({ k: 'petal',  x: -27.5, y: 0.0,  z:  0.0, c: 0xffc9dc });   // west spawn end
-  sites.push({ k: 'petal',  x:  27.5, y: 0.0,  z:  0.0, c: 0xc9e8ff });   // east spawn end
+  const vehicles = MAP.layout.vehicles;
+  sites.push({ k: 'bubble', x: -16.7 + vehicles.bus.dx, y: 0.55, z: 1.5 + vehicles.bus.dz, c: 0xd8f2ff });
+  sites.push({ k: 'bubble', x: 25.2 + vehicles.truck.dx, y: 0.60, z: -1.4 + vehicles.truck.dz, c: 0xffe0ee });
+  for (const [x, z, color] of MAP.layout.petals)
+    sites.push({ k: 'petal', x: x, y: 0.0, z: z, c: color });
   for (const st of sites) st.lin = C(st.c);   // convert once, not per particle per frame
   MAGIC.sites = sites;
 
@@ -776,21 +803,13 @@ function buildTestWorld() {
 }
 
 function buildMannequins() {
-  const spots = [
-    [-8.5, -5.9, 0.3], [1.2, -5.9, -0.6], [-14.5, -8.5, 1.2], [6.2, -9.4, 2.4],
-    [-19.5, 2.0, 1.9], [-2.5, 1.4, 0.8], [10.5, -3.2, 3.6]
-  ];
-  let i = 0;
-  for (const [x, z, yaw] of spots) {
-    for (const s of [1, -1]) {
-      const g = mannequinGeo();
-      g.position.set(s * x, 0, s * z);
-      g.rotation.y = yaw + (s < 0 ? Math.PI : 0);
-      g.userData = { spin: 0, lean: 0, base: g.rotation.y, hp: 3 };
-      scene.add(g);
-      WORLD.mannequins.push(g);
-      i++;
-    }
+  for (const [x, z, yaw] of MAP.layout.mannequins) {
+    const g = mannequinGeo();
+    g.position.set(x, 0, z);
+    g.rotation.y = yaw;
+    g.userData = { spin: 0, lean: 0, base: g.rotation.y, hp: 3 };
+    scene.add(g);
+    WORLD.mannequins.push(g);
   }
 }
 
@@ -809,8 +828,10 @@ function buildDustMotes() {
   if (!N) return;
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), ph = new Float32Array(N);
   const tints = [0xfff3c4, 0xffd9e6, 0xd8ecff, 0xe0d0ff, 0xffffff];
+  const moteX = (MAP.bounds.maxX - MAP.bounds.minX) / 2 + 4;
+  const moteZ = (MAP.bounds.maxZ - MAP.bounds.minZ) / 2 + 4;
   for (let i = 0; i < N; i++) {
-    pos[i * 3] = rand(-34, 34); pos[i * 3 + 1] = rand(0.3, 15); pos[i * 3 + 2] = rand(-24, 24);
+    pos[i * 3] = rand(-moteX, moteX); pos[i * 3 + 1] = rand(0.3, 15); pos[i * 3 + 2] = rand(-moteZ, moteZ);
     const c = C(tints[i % tints.length]);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     ph[i] = rand(0, TAU);

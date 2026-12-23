@@ -447,6 +447,10 @@ function netConnect(kind, requestedRoom) {
     netStatus('El mapa de pruebas solo funciona en partida local.', 'error');
     return;
   }
+  if (MAP.id !== 'grande') {
+    netStatus('El mapa clásico solo funciona en partida local.', 'error');
+    return;
+  }
   if (!NETP || typeof WebSocket !== 'function') {
     netStatus('Este navegador no admite multijugador.', 'error');
     return;
