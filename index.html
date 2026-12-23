@@ -5933,7 +5933,7 @@ const CFG = {
   killsToWin: 25,
   respawn: 3.0,
   spawnShield: 1.6,
-  ammoRegenEvery: 2.0,
+  ammoRegenEvery: 30.0,
   playerSpeed: 5.9,
   sprintMul: 1.42,
   crouchMul: 0.55,
@@ -6833,7 +6833,7 @@ function awardKillAmmo(a) {
   if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
 }
 
-/* Slow passive trickle: +1 round every ammoRegenEvery seconds, up to the base reserve. */
+/* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to the base reserve. */
 function stepAmmoRegen(a, dt) {
   if (!a.alive) return;
   const w = WBY[a.weapon];
@@ -6841,7 +6841,7 @@ function stepAmmoRegen(a, dt) {
   a.ammoRegenT = (a.ammoRegenT || 0) + dt;
   while (a.ammoRegenT >= CFG.ammoRegenEvery) {
     a.ammoRegenT -= CFG.ammoRegenEvery;
-    a.reserve = Math.min(w.reserve, a.reserve + 1);
+    a.reserve = Math.min(w.reserve, a.reserve + w.mag);
   }
 }
 

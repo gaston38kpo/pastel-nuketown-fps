@@ -89,7 +89,7 @@ The **Mapa de pruebas** is part of the map list for everyone and works only in l
 
 ### Ammo
 
-Every weapon starts with its full magazine plus reserve, and the reserve resets on respawn. During a life the reserve also recovers: each elimination adds a weapon-specific bonus to the current weapon's reserve (a full magazine for the BUBBLEGUN and MARSHMALLOW, 2 rounds for the LOLLIPOP, 1 rocket for the MERINGUE), and the reserve slowly regenerates 1 round every 2 seconds up to its starting maximum.
+Every weapon starts with its full magazine plus reserve, and the reserve resets on respawn. During a life the reserve also recovers: each elimination adds a weapon-specific bonus to the current weapon's reserve (a full magazine for the BUBBLEGUN and MARSHMALLOW, 2 rounds for the LOLLIPOP, 1 rocket for the MERINGUE), and the reserve slowly regenerates one full magazine every 30 seconds up to its starting maximum.
 
 ### Bazooka
 
