@@ -8,7 +8,7 @@ const WebSocket = require('ws');
 const Protocol = require('./src/shared/net-protocol.js');
 
 async function startServer(t, options = {}) {
-  const { createRelayServer } = await import('./server.mjs');
+  const { createRelayServer } = await import('./server/server.mjs');
   const relay = createRelayServer({ heartbeatMs: 0, ...options });
   await new Promise((resolve, reject) => {
     relay.server.once('error', reject);

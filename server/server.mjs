@@ -5,9 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { WebSocket, WebSocketServer } from 'ws';
-import Protocol from './src/shared/net-protocol.js';
+import Protocol from '../src/shared/net-protocol.js';
 
-const ROOT_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_INDEX_PATH = resolve(ROOT_DIR, 'index.html');
 const DEFAULT_PROTOCOL_PATH = resolve(ROOT_DIR, 'src/shared/net-protocol.js');
 

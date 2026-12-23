@@ -99,7 +99,7 @@ async function expectNoMessage(client, predicate, timeoutMs = 100) {
 }
 
 async function startRelay(t, options = {}) {
-  const { createRelayServer } = await import('./server.mjs');
+  const { createRelayServer } = await import('./server/server.mjs');
   const relay = createRelayServer({
     heartbeatMs: 0,
     ...options

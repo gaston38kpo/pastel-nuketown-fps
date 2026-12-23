@@ -42,7 +42,7 @@ test('the cross-platform build check matches the committed bundle', () => {
 });
 
 test('the same server exposes health, room discovery and websocket upgrade routes', async () => {
-  const server = await read('server.mjs');
+  const server = await read('server/server.mjs');
 
   assert.match(server, /pathname === '\/api\/health'/);
   assert.match(server, /pathname === '\/rooms'/);

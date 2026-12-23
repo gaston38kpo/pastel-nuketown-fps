@@ -95,7 +95,7 @@ WorkingDirectory=/opt/pastel-nuketown
 Environment=PORT=8080
 Environment=HOST=127.0.0.1
 Environment=ALLOWED_ORIGINS=$ALLOWED_ORIGINS
-ExecStart=/usr/bin/node server.mjs
+ExecStart=/usr/bin/node server/server.mjs
 Restart=always
 RestartSec=3
 

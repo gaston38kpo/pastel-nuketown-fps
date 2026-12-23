@@ -6,11 +6,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "predev": "node scripts/clear-stale-server.mjs",
-    "dev": "npm run build && node --watch-preserve-output --watch server.mjs --port 3000",
+    "dev": "npm run build && node --watch-preserve-output --watch server/server.mjs --port 3000",
     "prestart": "npm run build",
-    "start": "node server.mjs",
+    "start": "node server/server.mjs",
     "test": "node --test",
-    "check": "node --check scripts/build.mjs && node --check net-protocol.js && node --check server.mjs && node --check src/70-game.js && node --check src/75-network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/90-main.js && node --test && node scripts/build.mjs --check"
+    "check": "node --check scripts/build.mjs && node --check net-protocol.js && node --check server/server.mjs && node --check src/70-game.js && node --check src/75-network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/90-main.js && node --test && node scripts/build.mjs --check"
   },
   "engines": {
     "node": ">=18.14"

@@ -13,15 +13,16 @@ test('development server restarts when protocol code changes', async () => {
     read('scripts/clear-stale-server.mjs')
   ]);
   const scripts = JSON.parse(packageJson).scripts;
-  assert.match(scripts.dev, /node --watch-preserve-output --watch server\.mjs/);
-  assert.ok(cleanup.includes('node(?:\\s+--[\\w-]+)*\\s+server'));
+  assert.match(scripts.dev, /node --watch-preserve-output --watch server\/server\.mjs/);
+  assert.ok(cleanup.includes('node(?:\\s+--[\\w-]+)*'));
+  assert.ok(cleanup.includes('server\\/server\\.mjs'));
 });
 
 test('served pages use only the latest protocol bundle', async () => {
   const [protocol, bundle, server, network] = await Promise.all([
     read('src/shared/net-protocol.js'),
     read('index.html'),
-    read('server.mjs'),
+    read('server/server.mjs'),
     read('src/75-network.js')
   ]);
   const sourceVersion = protocol.match(/var VERSION = (\d+);/);

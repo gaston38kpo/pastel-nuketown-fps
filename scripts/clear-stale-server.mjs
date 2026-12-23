@@ -14,7 +14,7 @@ function runningServerPids() {
     .split('\n')
     .map((line) => line.trim().match(/^(\d+)\s+(.+)$/))
     .filter(Boolean)
-    .filter((match) => /(?:^|\s)(?:\S*\/)?node(?:\s+--[\w-]+)*\s+server\.mjs(?:\s|$)/.test(match[2]))
+    .filter((match) => /(?:^|\s)(?:\S*\/)?node(?:\s+--[\w-]+)*\s+(?:\S*\/)?server\/server\.mjs(?:\s|$)/.test(match[2]))
     .map((match) => Number(match[1]))
     .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid);
 }
