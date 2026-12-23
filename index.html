@@ -3964,16 +3964,19 @@ function buildMagic() {
   const tex = ensureMoteTexture();
 
   const sites = [];
-  for (const lot of MAP.lots) {
+  for (const lot of MAP.lots || []) {
     const firefly = placedPoint(lot, [-4.5, 2.62, -6.0]);
     const puff = placedPoint(lot, [-9.1, F.ROOF + 3.8, -14.9]);
     sites.push({ k: 'firefly', x: firefly[0], y: firefly[1], z: firefly[2], c: 0xffe9a0 });
     sites.push({ k: 'puff', x: puff[0], y: puff[1], z: puff[2], c: lot.style === 'A' ? 0xffd6e6 : 0xd7e6ff });
   }
-  const vehicles = MAP.layout.vehicles;
-  sites.push({ k: 'bubble', x: -16.7 + vehicles.bus.dx, y: 0.55, z: 1.5 + vehicles.bus.dz, c: 0xd8f2ff });
-  sites.push({ k: 'bubble', x: 25.2 + vehicles.truck.dx, y: 0.60, z: -1.4 + vehicles.truck.dz, c: 0xffe0ee });
-  for (const [x, z, color] of MAP.layout.petals)
+  const lay = MAP.layout || {};
+  const vehicles = lay.vehicles;
+  if (vehicles) {
+    sites.push({ k: 'bubble', x: -16.7 + vehicles.bus.dx, y: 0.55, z: 1.5 + vehicles.bus.dz, c: 0xd8f2ff });
+    sites.push({ k: 'bubble', x: 25.2 + vehicles.truck.dx, y: 0.60, z: -1.4 + vehicles.truck.dz, c: 0xffe0ee });
+  }
+  for (const [x, z, color] of lay.petals || [])
     sites.push({ k: 'petal', x: x, y: 0.0, z: z, c: color });
   for (const st of sites) st.lin = C(st.c);   // convert once, not per particle per frame
   MAGIC.sites = sites;
@@ -4347,6 +4350,7 @@ function buildDustWorld() {
   WORLD.sky = buildSky();
   applyCloudQuality(GRAPHICS.profile.clouds);
   buildDustMotes();
+  buildMagic();
   return grp;
 }
 
