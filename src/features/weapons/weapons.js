@@ -286,7 +286,8 @@ function updateViewmodel(dt, st) {
      is much thicker, so it sits farther back and a little more side-on. */
   const baz = VM.cur === 'bazooka';
   let px = (baz ? 0.125 : 0.155) * (1 - ads);
-  let py = -0.098 + (baz ? 0.06 : 0.045) * ads;
+  // aiming sinks the gun below the crosshair instead of raising it into view
+  let py = -0.098 - 0.03 * ads;
   let pz = -0.52 + 0.09 * ads - (baz ? 0.10 : 0);
   let rxB = -0.015 * (1 - ads), ryB = (baz ? 0.14 : 0.055) * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;

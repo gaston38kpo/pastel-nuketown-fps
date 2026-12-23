@@ -528,7 +528,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     <div class="roster-title"><span>Lista de jugadores</span><b id="rosterCount">1 / 10</b></div>
     <ul id="roster"></ul>
     <div class="lobby-config">
-      <label for="lobbyBotCount"><span>Cantidad de bots</span><small id="lobbyBotHint">El anfitrión puede ajustarlo antes de iniciar</small></label>
+      <label for="lobbyBotCount" id="lobbyBotField"><span>Cantidad de bots</span><small id="lobbyBotHint">El anfitrión puede ajustarlo antes de iniciar</small></label>
       <select id="lobbyBotCount"><option value="0">0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
       <b id="lobbyMap">Ito clásico</b>
       <b id="lobbyCombatants">1 participante en total</b>
@@ -4968,7 +4968,8 @@ function updateViewmodel(dt, st) {
      is much thicker, so it sits farther back and a little more side-on. */
   const baz = VM.cur === 'bazooka';
   let px = (baz ? 0.125 : 0.155) * (1 - ads);
-  let py = -0.098 + (baz ? 0.06 : 0.045) * ads;
+  // aiming sinks the gun below the crosshair instead of raising it into view
+  let py = -0.098 - 0.03 * ads;
   let pz = -0.52 + 0.09 * ads - (baz ? 0.10 : 0);
   let rxB = -0.015 * (1 - ads), ryB = (baz ? 0.14 : 0.055) * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;
@@ -7537,15 +7538,19 @@ function netRenderRoomConfig() {
   const map = document.getElementById('lobbyMap');
   if (map) map.textContent = netMapLabel(NET.config.map);
   const bots = document.getElementById('lobbyBotCount');
+  const botsField = document.getElementById('lobbyBotField');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
     for (const option of bots.options) option.disabled = Number(option.value) > maxBots;
     bots.value = String(Math.min(NET.config.bots, maxBots));
     bots.disabled = !netIsHost() || NET.phase !== 'lobby' || !TEST_USER;
+    // Bot setup is a testing tool: hide it entirely for everyone else.
+    bots.hidden = !TEST_USER;
   }
+  if (botsField) botsField.hidden = !TEST_USER;
   const hint = document.getElementById('lobbyBotHint');
   if (hint) hint.textContent = netIsHost()
-    ? (TEST_USER ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo usertesting puede configurar bots')
+    ? 'El anfitrión puede ajustarlo antes de iniciar'
     : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
   if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
@@ -7812,6 +7817,7 @@ function netHandleWire(raw) {
     if (NET.phase !== 'connecting' || typeof msg.id !== 'string' || !msg.id ||
         msg.id.length > 80 || room.length !== 6 ||
         (msg.role !== 'host' && msg.role !== 'guest') || !members || !config ||
+        typeof msg.started !== 'boolean' ||
         !members.some(member => member.id === msg.id && member.role === msg.role)) {
       if (NET.socket) try { NET.socket.close(1008, 'invalid room handshake'); } catch (e) {}
       return;
@@ -7846,6 +7852,14 @@ function netHandleWire(raw) {
        already played a round leaves NET.round behind otherwise, and every
        subsequent `start` looks like it skipped ahead and gets ignored. */
     NET.round = Number.isSafeInteger(msg.round) && msg.round >= 0 ? msg.round : 0;
+    /* Joining a room whose match is already running drops straight into the
+       round: the handshake carries the current round, and the next snapshot
+       spawns the player and every other combatant. */
+    if (msg.started && netIsGuest()) {
+      netBeginMatch();
+      netStatus('Te uniste a una partida en curso.');
+      return;
+    }
     netShowLobby();
     netStatus(netIsHost() ? 'Sala creada. Comparte el código para iniciar la partida.'
       : 'Te uniste a la sala. Esperando a que el anfitrión inicie la partida.');
@@ -7858,7 +7872,8 @@ function netHandleWire(raw) {
     NET.members = members;
     NET.config = config;
     netRenderMembers();
-    if (netIsHost() && NET.phase === 'playing') netPruneDepartedPlayers();
+    if (netIsHost() && NET.phase === 'playing' &&
+        netSyncRemotePlayers()) netAfterSimulation(0, true);
     return;
   }
   if (msg.t === 'config') {
@@ -8057,12 +8072,33 @@ function netEndSession(message) {
   netStatus('');
 }
 
-function netPruneDepartedPlayers() {
+function netSyncRemotePlayers() {
   const live = new Set(NET.members.map(m => m.id));
+  let changed = false;
   for (const a of G.actors.slice()) {
-    if (a.controller === 'remote' && !live.has(a.netId)) detachActor(a);
+    if (a.controller === 'remote' && !live.has(a.netId)) {
+      detachActor(a);
+      changed = true;
+    }
+  }
+  for (let i = 0; i < NET.members.length; i++) {
+    const m = NET.members[i];
+    if (m.id === NET.id || G.actors.some(a => a.netId === m.id)) continue;
+    const h = makeActor({
+      name: m.name,
+      netId: m.id,
+      isHuman: true,
+      controller: 'remote',
+      colors: netColorForIndex(i),
+      weapon: 'smg'
+    });
+    attachCharacter(h);
+    G.actors.push(h);
+    respawnActor(h, true);
+    changed = true;
   }
   refreshBoard();
+  return changed;
 }
 
 function netActorId(a) {
@@ -8294,11 +8330,10 @@ function netApplySnapshot(msg) {
     seen.add(state.netId);
   }
   if (!seen.has(NET.id)) return;
-  if (NET.actorManifest) {
-    for (const id of seen) if (!NET.actorManifest.has(id)) return;
-  } else {
-    NET.actorManifest = new Set(seen);
-  }
+  /* Actors can join mid-round, so the manifest grows with every snapshot;
+     events may only reference actors already seen in one. */
+  if (!NET.actorManifest) NET.actorManifest = new Set();
+  for (const id of seen) NET.actorManifest.add(id);
   if (msg.over &&
       (typeof msg.winner !== 'string' || !NET.actorManifest.has(msg.winner))) return;
 

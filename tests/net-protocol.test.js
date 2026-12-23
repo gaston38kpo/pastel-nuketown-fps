@@ -423,6 +423,7 @@ test('room relay enforces authoritative rounds for start, input, snapshots, even
     id: 'peer-1',
     role: 'host',
     round: 0,
+    started: false,
     members: [{ id: 'peer-1', name: 'Host', role: 'host' }]
   });
   await host.next('members');
@@ -556,7 +557,7 @@ test('room relay enforces authoritative rounds for start, input, snapshots, even
   assert.equal((await guest.next('room-closed')).v, 1);
 });
 
-test('started rooms reject late joins, round-scoped lobby reopens them, and capacity is ten', async (t) => {
+test('late joins enter a running match, round-scoped lobby reopens them, and capacity is ten', async (t) => {
   let nextId = 0;
   const { port } = await startRelay(t, {
     idFactory: () => `id-${++nextId}`,
@@ -587,14 +588,19 @@ test('started rooms reject late joins, round-scoped lobby reopens them, and capa
   const late = websocketClient(`ws://127.0.0.1:${port}/ws`);
   await late.opened;
   late.send({ t: 'join', v: 1, room: room.room, name: 'Late' });
-  assert.equal((await late.next('error')).code, 'match-started');
+  const lateRoom = await late.next('room');
+  assert.equal(lateRoom.role, 'guest');
+  assert.equal(lateRoom.started, true);
+  assert.equal(lateRoom.round, 1);
+  assert.equal(lateRoom.members.length, 3);
+  await Promise.all([late.next('members'), host.next('members'), first.next('members')]);
+
+  late.send(validInput({ round: 1, seq: 1 }));
+  assert.equal((await host.next('input')).from, lateRoom.id);
 
   host.send({ t: 'lobby', v: 1, round: 1 });
   assert.equal((await first.next('lobby')).round, 1);
-  late.send({ t: 'join', v: 1, room: room.room, name: 'Two' });
-  await late.next('room');
-  await late.next('members');
-  await host.next('members');
+  assert.equal((await late.next('lobby')).round, 1);
 
   const third = websocketClient(`ws://127.0.0.1:${port}/ws`);
   await third.opened;
@@ -783,12 +789,13 @@ test('the room browser lists only rooms you could actually join', async (t) => {
 
   open.send({ t: 'start', v: 1 });
   await open.next('start');
-  assert.deepEqual(await fetchRooms(), [], 'a room in a live match is not joinable');
+  assert.deepEqual((await fetchRooms()).map((room) => room.code), ['AAAAAA'],
+    'a room in a live match stays listed for late joiners');
 
   open.send({ t: 'lobby', v: 1, round: 1, winner: null });
   await guest.next('lobby');
   assert.deepEqual((await fetchRooms()).map((room) => room.code), ['AAAAAA'],
-    'it comes back once the round ends');
+    'the room is still listed once the round ends');
 
   open.ws.terminate();
   await new Promise((resolve) => setTimeout(resolve, 60));

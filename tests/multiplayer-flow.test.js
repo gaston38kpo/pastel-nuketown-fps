@@ -161,10 +161,18 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   assert.equal(hostStart.config.bots, 1);
   assert.deepEqual(guestStart, hostStart);
 
+  const listedDuringMatch = await fetch(`http://127.0.0.1:${port}/rooms`).then((response) => response.json());
+  assert.equal(listedDuringMatch.rooms.some((room) => room.code === 'AAAAAA'), true);
+
   intruder.send({
     t: 'join', v: Protocol.VERSION, room: 'AAAAAA', name: 'Tardío', password: 'only-us'
   });
-  assert.equal((await intruder.next('error')).code, 'match-started');
+  const lateJoined = await intruder.next('room');
+  assert.equal(lateJoined.role, 'guest');
+  assert.equal(lateJoined.started, true);
+  assert.equal(lateJoined.round, hostStart.round);
+  assert.equal(lateJoined.members.length, 3);
+  await Promise.all([host.next('members'), guest.next('members'), intruder.next('members')]);
 
   guest.send(input(1, 1));
   const relayed = await host.next('input');
