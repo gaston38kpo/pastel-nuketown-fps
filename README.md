@@ -2,7 +2,7 @@
 
 Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled two-house arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 10 players. No downloads, no plugins, no accounts — open the page and play.
 
-![Pastel Ito title screen showing the pastel-coloured arena map with two houses, a bus, and a truck](shots/title.png)
+![Pastel Ito title screen showing the pastel-coloured arena map with houses, a bus, and a truck](shots/title.png)
 
 ## Features
 
@@ -49,9 +49,13 @@ For multiplayer, enter a nickname and room name, optionally set a password and b
 
 The WebSocket relay accepts any origin by default. Players on your local network can connect at `http://<your-ip>:3000` without any configuration. To restrict origins in production, set `ALLOWED_ORIGINS` in `deploy/provision.sh`.
 
+### Maps
+
+The default map is **Avenida grande**, a 120 × 80 m town (four times the area of the original arena): four two-storey houses around a central crossroads, a long avenue, expanded yards with cover crates, 20 mirrored spawn points and room for 10 players in solo and online rooms. The original two-house layout remains available for local play at `?map=classic`; because the map is fixed per client at load time, alternate maps cannot create or join online rooms.
+
 ### Testing map
 
-Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the regular map.
+Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the regular large map.
 
 ## Controls
 
@@ -98,12 +102,12 @@ src/
   core/
     core.js         math utilities, constants
   shared/           dual-runtime modules (browser + Node server)
-    mapspec.js      map geometry contract (solids, platforms, stairs, spawns)
+    mapspec.js      map geometry contract (town lots, layout, solids, platforms, stairs, spawns)
     bots.js         navigation mesh and bot AI (easy / normal / hard)
     net-protocol.js wire format, message validation, protocol constants
     bots.sim.js     headless bot simulation harness
   features/
-    world/world.js        Three.js scene, map geometry from mapspec.js
+    world/world.js        Three.js scene driven by mapspec.js lots and layout
     physics/physics.js    AABB collision, raycasts, movement
     weapons/weapons.js    weapon stats, viewmodel, grenade mesh
     actors/actors.js      character models, animation
