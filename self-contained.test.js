@@ -9,7 +9,7 @@ const test = require('node:test');
 const read = (file) => readFile(path.join(__dirname, file), 'utf8');
 
 test('multiplayer stays on the current application origin', async () => {
-  const client = await read('src/75-network.js');
+  const client = await read('src/features/network/network.js');
 
   assert.match(client, /location\.host \+ '\/ws'/);
   assert.match(client, /return netSameOriginURL\(\);/);
@@ -57,7 +57,7 @@ test('menus keep unique controls and never put room passwords in invite links', 
   const [body, main, network] = await Promise.all([
     read('src/entry/01-body.html'),
     read('src/entry/main.js'),
-    read('src/75-network.js')
+    read('src/features/network/network.js')
   ]);
 
   const ids = Array.from(body.matchAll(/\bid="([^"]+)"/g), (match) => match[1]);
@@ -79,7 +79,7 @@ test('menus keep unique controls and never put room passwords in invite links', 
 test('room creation settings open only after choosing create room', async () => {
   const [body, network] = await Promise.all([
     read('src/entry/01-body.html'),
-    read('src/75-network.js')
+    read('src/features/network/network.js')
   ]);
 
   const menuStart = body.indexOf('<div id="menu"');

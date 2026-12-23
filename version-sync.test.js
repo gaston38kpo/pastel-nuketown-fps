@@ -23,7 +23,7 @@ test('served pages use only the latest protocol bundle', async () => {
     read('src/shared/net-protocol.js'),
     read('index.html'),
     read('server/server.mjs'),
-    read('src/75-network.js')
+    read('src/features/network/network.js')
   ]);
   const sourceVersion = protocol.match(/var VERSION = (\d+);/);
   const bundleVersion = bundle.match(/var VERSION = (\d+);/);

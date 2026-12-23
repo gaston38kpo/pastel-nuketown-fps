@@ -10,7 +10,7 @@
     "prestart": "npm run build",
     "start": "node server/server.mjs",
     "test": "node --test",
-    "check": "node --check scripts/build.mjs && node --check net-protocol.js && node --check server/server.mjs && node --check src/features/game/game.js && node --check src/75-network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/entry/main.js && node --test && node scripts/build.mjs --check"
+    "check": "node --check scripts/build.mjs && node --check net-protocol.js && node --check server/server.mjs && node --check src/features/game/game.js && node --check src/features/network/network.js && node --check src/80-ui.js && node --check src/82-settings.js && node --check src/entry/main.js && node --test && node scripts/build.mjs --check"
   },
   "engines": {
     "node": ">=18.14"
