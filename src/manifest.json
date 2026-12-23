@@ -11,7 +11,7 @@
     "src/features/weapons/weapons.js",
     "src/features/actors/actors.js",
     "src/features/fx/fx.js",
-    "src/70-game.js",
+    "src/features/game/game.js",
     "src/75-network.js",
     "src/80-ui.js",
     "src/82-settings.js",
