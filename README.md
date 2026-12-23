@@ -14,7 +14,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 - **Self-contained hosting** — the page, room browser, WebSocket relay, renderer, music, and game resources all run from the same deployment
 - **AI bots** — three difficulty levels (easy, normal, hard) with navigation mesh pathfinding, burst-fire combat, and retreat behaviour
 - **Four weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier) and MERINGUE (bazooka with a straight-flying explosive rocket and splash damage)
-- **Grenades** — press G to throw a bouncing, fused pastel grenade with radius damage (2 per life, refilled on respawn); throws and explosions are synced in multiplayer
+- **Grenades** — press G to throw a bouncing, fused pastel grenade with radius damage (2 max, one recharges every 30 seconds and they refill on respawn); throws and explosions are synced in multiplayer
 - **LAN play** — the relay accepts any origin by default, so players on a local network can join without configuration
 - **Single-file build** — the entire client compiles to one `index.html` via a Node.js script that runs on Windows, macOS and Linux; no bundler, no framework
 - **First to 25 kills or 3 minutes** — free-for-all match format with respawns, spawn shields, killfeed, a live scoreboard and a 3-minute countdown; when time runs out the current leader wins and players can immediately replay in the same room
@@ -70,7 +70,7 @@ The **Mapa de pruebas** is hidden from the map list and only appears for `userte
 | Scroll wheel | Cycle weapon |
 | 1 / 2 / 3 / 4 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP / MERINGUE |
 | R | Reload |
-| G | Throw a grenade (2 per life; refilled on respawn) |
+| G | Throw a grenade (max 2; +1 every 30 s, refilled on respawn) |
 | Shift | Sprint |
 | Space | Jump |
 | C (hold) | Crouch |
@@ -97,7 +97,7 @@ The MERINGUE fires a straight-flying rocket that explodes on the first wall or a
 
 ### Grenades
 
-Press **G** to lob a grenade along your look direction. It arcs under gravity, bounces off the map and explodes after a short fuse with falloff radius damage; walls block the blast. You carry 2 per life and get a fresh pair on every respawn, with a short throw cooldown. Standing in your own blast hurts you (at reduced damage). In multiplayer the host simulates every grenade and relays throw/explosion events, so guests see the same arc and blast.
+Press **G** to lob a grenade along your look direction. It arcs under gravity, bounces off the map and explodes after a short fuse with falloff radius damage; walls block the blast. You carry up to 2, one recharges every 30 seconds, and you get a fresh pair on every respawn, with a short throw cooldown. Standing in your own blast hurts you (at reduced damage). In multiplayer the host simulates every grenade and relays throw/explosion events, so guests see the same arc and blast.
 
 ## Architecture
 

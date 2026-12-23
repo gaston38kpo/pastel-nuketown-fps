@@ -357,6 +357,7 @@ function updateViewmodel(dt, st) {
    ===================================================================== */
 const GRENADE = {
   carry: 2,
+  regenEvery: 30,
   cooldown: 0.72,
   fuse: 1.9,
   radius: 6.2,

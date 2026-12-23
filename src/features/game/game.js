@@ -50,7 +50,7 @@ function makeActor(opts) {
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
     weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
-    nades: GRENADE.carry, nadeCd: 0,
+    nades: GRENADE.carry, nadeCd: 0, nadeRegenT: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
     lastHitBy: null, lastHitT: -99, shield: 0,
@@ -141,7 +141,7 @@ function respawnActor(a, instant) {
   const w = WBY[a.weapon];
   a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
   a._ammoBy = {}; a._ammoRegenT = {};
-  a.nades = GRENADE.carry; a.nadeCd = 0;
+  a.nades = GRENADE.carry; a.nadeCd = 0; a.nadeRegenT = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
   if (a.plate) drawPlate(a.plate, a.name, a.health, a.maxHealth, a.colors.body);
@@ -921,6 +921,17 @@ function awardKillAmmo(a) {
   if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
 }
 
+/* Passive grenade refill: +1 grenade every GRENADE.regenEvery seconds, up to carry. */
+function stepNadeRegen(a, dt) {
+  if (!a.alive) return;
+  if (a.nades >= GRENADE.carry) { a.nadeRegenT = 0; return; }
+  a.nadeRegenT = (a.nadeRegenT || 0) + dt;
+  while (a.nadeRegenT >= GRENADE.regenEvery) {
+    a.nadeRegenT -= GRENADE.regenEvery;
+    a.nades = Math.min(GRENADE.carry, a.nades + 1);
+  }
+}
+
 /* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to
    the base reserve. Each weapon keeps its own clock so holstered weapons keep
    regenerating too. */
@@ -1239,7 +1250,7 @@ function simulate(dt) {
   }
   for (const a of G.actors) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
-    if (!guest) stepAmmoRegen(a, dt);
+    if (!guest) { stepAmmoRegen(a, dt); stepNadeRegen(a, dt); }
   }
   stepPlayer(G.player, dt);
   for (const a of G.actors) {

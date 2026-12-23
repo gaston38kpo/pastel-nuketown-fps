@@ -1357,6 +1357,7 @@ function netShowRemoteMatchOver(winnerId, reason) {
   G.over = true;
   G.winner = winner;
   G.endReason = reason || G.endReason || 'kills';
+  if (G.endReason === 'time') G.time = Math.max(G.time, CFG.matchTime);
   G.paused = false;
   document.getElementById('title').classList.add('off');
   const dead = document.getElementById('dead');
