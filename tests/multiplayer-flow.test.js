@@ -97,7 +97,7 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   assert.equal(created.v, Protocol.VERSION);
   assert.equal(created.room, 'AAAAAA');
   assert.deepEqual(created.config, {
-    name: 'Torneo pastel', locked: true, bots: 0, max: Protocol.MAX_PLAYERS
+    name: 'Torneo pastel', locked: true, bots: 0, max: Protocol.MAX_PLAYERS, map: 'classic'
   });
   await host.next('members');
 
@@ -115,7 +115,7 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   const listed = await fetch(`http://127.0.0.1:${port}/rooms`).then((response) => response.json());
   assert.deepEqual(listed.rooms, [{
     code: 'AAAAAA', name: 'Torneo pastel', host: 'Anfitrión', players: 1,
-    max: Protocol.MAX_PLAYERS, bots: 0, locked: true
+    max: Protocol.MAX_PLAYERS, bots: 0, locked: true, map: 'classic'
   }]);
   assert.equal(JSON.stringify(listed).includes('only-us'), false);
   assert.equal(JSON.stringify(created).includes('only-us'), false);

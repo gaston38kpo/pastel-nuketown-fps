@@ -170,6 +170,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .identity input,#roomCode{min-width:0;border:0;outline:0;background:transparent;color:var(--ink);text-transform:uppercase;
   font-family:var(--disp);font-size:17px;font-weight:800;letter-spacing:.05em}
 .identity input{flex:1;text-align:right}
+.identity select{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);
+  font-family:var(--disp);font-size:14px;font-weight:800;text-align:right;cursor:pointer}
 .room-create{width:min(500px,100%);display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
 .room-field{display:flex;flex-direction:column;gap:4px;padding:8px 11px;border:2px solid rgba(74,63,92,.72);
   border-radius:12px;background:rgba(255,255,255,.68);text-align:left}
@@ -423,6 +425,13 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       <span>Nombre de jugador</span>
       <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="Jugador">
     </label>
+    <label class="identity setup-only" for="mapSelect">
+      <span>Mapa</span>
+      <select id="mapSelect">
+        <option value="classic">Ito clásico (2 casas)</option>
+        <option value="grande">Avenida grande (4 casas, 10 jugadores)</option>
+      </select>
+    </label>
     <div class="menu-actions">
       <button class="menu-btn" id="play">Partida con bots</button>
       <div class="menu-row setup-only">
@@ -482,6 +491,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
         <span>Cantidad de bots</span>
         <select id="createBotCount"><option value="0" selected>0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
       </label>
+      <div class="room-field compact"><span>Mapa de la sala</span><b id="createRoomMap">Ito clásico</b><small>Se elige en el menú principal</small></div>
     </div>
     <label class="listed" for="roomPublic">
       <input type="checkbox" id="roomPublic" checked>
@@ -519,6 +529,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     <div class="lobby-config">
       <label for="lobbyBotCount"><span>Cantidad de bots</span><small id="lobbyBotHint">El anfitrión puede ajustarlo antes de iniciar</small></label>
       <select id="lobbyBotCount"><option value="0">0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      <b id="lobbyMap">Ito clásico</b>
       <b id="lobbyCombatants">1 participante en total</b>
     </div>
     <div class="lobby-actions">
@@ -602,9 +613,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
      symmetric about the origin (classic two-house layout): lots are emitted
      in House A local coordinates and rotated/translated per lot.
 
-     Default map "grande": x in [-60, 60], z in [-40, 40], four houses
-     around a central crossroads.
-     Classic map "classic" (?map=classic): x in [-30, 30], z in [-20, 20].
+     Default map "classic": x in [-30, 30], z in [-20, 20], two houses.
+     Large map "grande" (?map=grande): x in [-60, 60], z in [-40, 40],
+     four houses around a central crossroads.
      y = 0 ground, 3.3 = upper floor, 6.6 = roof top
 
    DATA
@@ -618,24 +629,24 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
    ===================================================================== */
 (function (root, factory) {
   const maps = factory();
-  /* `?map=classic` loads the original small town, `?map=test` the hidden
-     testing arena. Both are chosen once at parse time because this file
-     loads before the engine. */
+  /* `?map=grande` loads the large town, `?map=test` the hidden testing
+     arena. The original classic town is the default. The map is chosen once
+     at parse time because this file loads before the engine. */
   let requested = null;
   try {
     requested = typeof location !== 'undefined' &&
       new URLSearchParams(location.search).get('map');
   } catch (e) {}
   if (typeof module !== 'undefined' && module.exports) {
-    const exported = maps.grande;
+    const exported = maps.classic;
     Object.defineProperty(exported, 'testMap', { value: maps.test, enumerable: false });
-    Object.defineProperty(exported, 'classicMap', { value: maps.classic, enumerable: false });
+    Object.defineProperty(exported, 'largeMap', { value: maps.grande, enumerable: false });
     module.exports = exported;
   }
   if (root) {
     root.PASTEL_ITO_MAP = requested === 'test' ? maps.test
-      : (requested === 'classic' ? maps.classic : maps.grande);
-    root.PASTEL_ITO_MAPS = { main: maps.grande, grande: maps.grande, classic: maps.classic, test: maps.test };
+      : (requested === 'grande' ? maps.grande : maps.classic);
+    root.PASTEL_ITO_MAPS = { main: maps.classic, classic: maps.classic, grande: maps.grande, test: maps.test };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -826,7 +837,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
 
   /* =====================================================================
-     CLASSIC MAP — the original two-house layout (?map=classic, local only).
+     CLASSIC MAP — the original two-house layout and default town.
      ===================================================================== */
   function buildClassicMap() {
     return buildTown({
@@ -871,7 +882,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
 
   /* =====================================================================
-     GRANDE MAP — the default 10-player town. 120x80 m (4x the classic
+     GRANDE MAP — the selectable 10-player town. 120x80 m (4x the classic
      area): four two-storey houses around a central crossroads, a long
      avenue, expanded yards and backyards, 20 mirrored spawns.
      ===================================================================== */
@@ -2087,8 +2098,10 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
   var MAX_PLAYERS = 10;
+  var MAP_IDS = Object.freeze(['classic', 'grande']);
+  var DEFAULT_MAP_ID = 'classic';
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
   var MAX_ROOM_NAME_LENGTH = 32;
@@ -2106,6 +2119,14 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       value: value,
       error: error
     };
+  }
+
+  function sanitizeMapId(value) {
+    var map = value === undefined ? DEFAULT_MAP_ID : value;
+    if (typeof map !== 'string' || MAP_IDS.indexOf(map) === -1) {
+      return result(false, null, 'map is not supported');
+    }
+    return result(true, map, null);
   }
 
   function isFiniteNumber(value) {
@@ -2228,11 +2249,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       return result(false, null, 'listed must be a boolean');
     }
 
+    var map = sanitizeMapId(value.map);
+    if (!map.ok) return map;
+
     return result(true, {
       name: name,
       password: password.value,
       bots: bots.value,
-      listed: listed
+      listed: listed,
+      map: map.value
     }, null);
   }
 
@@ -2250,12 +2275,14 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     if (humans > capacity) return null;
 
     var bots = sanitizeBotCount(value.bots, capacity - humans);
-    if (!bots.ok) return null;
+    var map = sanitizeMapId(value.map);
+    if (!bots.ok || !map.ok) return null;
     return {
       name: name,
       locked: value.locked,
       bots: bots.value,
-      max: capacity
+      max: capacity,
+      map: map.value
     };
   }
 
@@ -2289,7 +2316,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
           raw.players >= capacity) continue;
 
       var bots = sanitizeBotCount(raw.bots, capacity - raw.players);
-      if (!bots.ok || typeof raw.locked !== 'boolean') continue;
+      var map = sanitizeMapId(raw.map);
+      if (!bots.ok || !map.ok || typeof raw.locked !== 'boolean') continue;
 
       seen[code] = true;
       out.push({
@@ -2299,7 +2327,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
         players: raw.players,
         max: capacity,
         bots: bots.value,
-        locked: raw.locked
+        locked: raw.locked,
+        map: map.value
       });
     }
 
@@ -2461,6 +2490,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   return Object.freeze({
     VERSION: VERSION,
     MAX_PLAYERS: MAX_PLAYERS,
+    MAP_IDS: MAP_IDS,
+    DEFAULT_MAP_ID: DEFAULT_MAP_ID,
     MAX_MESSAGE_BYTES: MAX_MESSAGE_BYTES,
     MAX_PLAYER_NAME_LENGTH: MAX_PLAYER_NAME_LENGTH,
     MAX_ROOM_NAME_LENGTH: MAX_ROOM_NAME_LENGTH,
@@ -2475,6 +2506,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     cleanPlayerName: cleanPlayerName,
     cleanRoomName: cleanRoomName,
     cleanRoomPassword: cleanRoomPassword,
+    sanitizeMapId: sanitizeMapId,
     sanitizeRoomPassword: sanitizeRoomPassword,
     sanitizeBotCount: sanitizeBotCount,
     sanitizeRoomOptions: sanitizeRoomOptions,
@@ -6394,6 +6426,7 @@ function startMatch() {
    ===================================================================== */
 
 const NETP = globalThis.PASTEL_ITO_PROTOCOL;
+const NET_MAP_REDIRECT_KEY = 'pastel-ito-map-redirect';
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -6402,7 +6435,8 @@ const NET = {
   phase: 'idle',                // idle | connecting | lobby | playing
   socket: null,
   room: '',
-  config: { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 },
+  config: { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10,
+    map: MAP ? (MAP.id === 'test' ? 'classic' : MAP.id) : (NETP ? NETP.DEFAULT_MAP_ID : 'classic') },
   id: '',
   members: [],
   round: 0,
@@ -6429,6 +6463,13 @@ function netIsGuest() { return NET.mode === 'guest'; }
 function netIsMultiplayer() { return netIsHost() || netIsGuest(); }
 function netHasTransport() { return NET.mode !== 'solo'; }
 function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSocket.OPEN; }
+
+function netMapLabel(id) {
+  if (id === 'classic') return 'Ito clásico';
+  if (id === 'grande') return 'Avenida grande';
+  if (id === 'test') return 'Mapa de pruebas';
+  return id;
+}
 
 function netColorForIndex(i) {
   const c = BOT_COLORS[(i + 7) % BOT_COLORS.length];
@@ -6539,7 +6580,7 @@ function netRenderRooms(rooms, message) {
     const roomName = document.createElement('span');
     roomName.textContent = (room.locked ? '🔒 ' : '') + room.name;
     const host = document.createElement('small');
-    host.textContent = 'Anfitrión: ' + room.host;
+    host.textContent = 'Anfitrión: ' + room.host + ' · Mapa: ' + netMapLabel(room.map);
     summary.append(roomName, host);
     li.appendChild(summary);
 
@@ -6637,7 +6678,13 @@ function netCleanMembers(value) {
 }
 
 function netCleanRoomConfig(value, humanCount) {
-  return NETP.cleanPublicRoomConfig(value, humanCount);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const map = NETP.sanitizeMapId(value.map);
+  if (!map.ok) return null;
+  const config = NETP.cleanPublicRoomConfig(value, humanCount);
+  if (!config) return null;
+  config.map = map.value;
+  return config;
 }
 
 function netStatus(text, kind) {
@@ -6670,6 +6717,7 @@ function netErrorText(code) {
     'not-in-room': 'Primero crea o únete a una sala.',
     'invalid-room-config': 'El nombre, la contraseña o los bots de la sala no son válidos.',
     'wrong-password': 'Contraseña de sala incorrecta.',
+    'wrong-map': 'La sala usa otro mapa. Recargando el mapa correcto…',
     'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
     'config-locked': 'No puedes cambiar la configuración durante la partida.',
     'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
@@ -6694,11 +6742,42 @@ function netRecoverVersionMismatch(message) {
   setTimeout(() => location.reload(), 600);
 }
 
+function netRedirectToRoomMap(roomCode, mapId) {
+  const checked = NETP.sanitizeMapId(mapId);
+  const room = NETP.normalizeRoomCode(roomCode);
+  if (!checked.ok || room.length !== NETP.ROOM_CODE_LENGTH || checked.value === MAP.id) return false;
+
+  try {
+    const raw = sessionStorage.getItem(NET_MAP_REDIRECT_KEY);
+    let pending = null;
+    if (raw) {
+      try { pending = JSON.parse(raw); } catch (e) {}
+    }
+    if (pending && pending.room === room && pending.map === checked.value) return false;
+    sessionStorage.setItem(NET_MAP_REDIRECT_KEY, JSON.stringify({ room: room, map: checked.value }));
+  } catch (e) {
+    return false;
+  }
+
+  const url = new URL(location.href);
+  if (checked.value === 'classic') url.searchParams.delete('map');
+  else url.searchParams.set('map', checked.value);
+  url.searchParams.set('room', room);
+  url.searchParams.delete('autostart');
+  netResetTransport();
+  netShowMainMenu();
+  netStatus(netErrorText('wrong-map'));
+  location.href = url.toString();
+  return true;
+}
+
 function netRenderRoomConfig() {
   const name = document.getElementById('lobbyName');
   if (name) name.textContent = NET.config.name || 'Sala multijugador';
   const lock = document.getElementById('lobbyLock');
   if (lock) lock.textContent = NET.config.locked ? '🔒 Con contraseña' : 'Abierta a todos';
+  const map = document.getElementById('lobbyMap');
+  if (map) map.textContent = netMapLabel(NET.config.map);
   const bots = document.getElementById('lobbyBotCount');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
@@ -6810,7 +6889,8 @@ function netResetTransport() {
   NET.mode = 'solo';
   NET.phase = 'idle';
   NET.room = '';
-  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 };
+  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10,
+    map: MAP ? (MAP.id === 'test' ? 'classic' : MAP.id) : (NETP ? NETP.DEFAULT_MAP_ID : 'classic') };
   NET.id = '';
   NET.members = [];
   NET.round = 0;
@@ -6834,10 +6914,6 @@ function netConnect(kind, requestedRoom) {
     netStatus('El mapa de pruebas solo funciona en partida local.', 'error');
     return;
   }
-  if (MAP.id !== 'grande') {
-    netStatus('El mapa clásico solo funciona en partida local.', 'error');
-    return;
-  }
   if (!NETP || typeof WebSocket !== 'function') {
     netStatus('Este navegador no admite multijugador.', 'error');
     return;
@@ -6856,7 +6932,8 @@ function netConnect(kind, requestedRoom) {
     name: document.getElementById('createRoomName').value,
     password: document.getElementById('createRoomPassword').value,
     bots: Number(document.getElementById('createBotCount').value),
-    listed: !!document.getElementById('roomPublic').checked
+    listed: !!document.getElementById('roomPublic').checked,
+    map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
   }) : null;
   if (createOptions && !createOptions.ok) {
     netStatus('Revisa el nombre, la contraseña y los bots de la sala.', 'error');
@@ -6918,11 +6995,13 @@ function netConnect(kind, requestedRoom) {
       netSend({
         t: 'create', v: NETP.VERSION, name: w.name,
         roomName: w.roomName, password: w.password,
-        bots: w.bots, listed: w.listed
+        bots: w.bots, listed: w.listed,
+        map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
       });
     } else {
       netSend({
-        t: 'join', v: NETP.VERSION, room: w.room, name: w.name, password: w.password
+        t: 'join', v: NETP.VERSION, room: w.room, name: w.name, password: w.password,
+        map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
       });
     }
   });
@@ -6974,6 +7053,12 @@ function netHandleWire(raw) {
         (msg.role !== 'host' && msg.role !== 'guest') || !members || !config ||
         !members.some(member => member.id === msg.id && member.role === msg.role)) {
       if (NET.socket) try { NET.socket.close(1008, 'invalid room handshake'); } catch (e) {}
+      return;
+    }
+    if (msg.role === 'guest' && MAP.id !== 'test' && config.map !== MAP.id) {
+      if (!netRedirectToRoomMap(room, config.map) && NET.socket) {
+        try { NET.socket.close(1008, 'room map mismatch'); } catch (e) {}
+      }
       return;
     }
     if (NET.connectTimer) clearTimeout(NET.connectTimer);
@@ -7072,6 +7157,10 @@ function netHandleWire(raw) {
     return;
   }
   if (msg.t === 'error') {
+    if (msg.code === 'wrong-map' && NETP.sanitizeMapId(msg.map).ok && msg.map !== MAP.id) {
+      const room = NET.wanted && NET.wanted.room;
+      if (netRedirectToRoomMap(room, msg.map)) return;
+    }
     if (msg.code === 'version') {
       NET.starting = false;
       netResetTransport();
@@ -7737,12 +7826,55 @@ function initNetworkUI() {
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
+  const mapSelect = document.getElementById('mapSelect');
+  if (mapSelect) {
+    mapSelect.value = MAP.id === 'test' ? 'classic' : MAP.id;
+    if (TEST_MODE) {
+      const mapLabel = mapSelect.closest('label');
+      if (mapLabel) mapLabel.hidden = true;
+      mapSelect.disabled = true;
+    }
+    mapSelect.addEventListener('change', () => {
+      const selected = NETP.sanitizeMapId(mapSelect.value);
+      if (!selected.ok) return;
+      const url = new URL(location.href);
+      url.searchParams.delete('room');
+      url.searchParams.delete('autostart');
+      url.searchParams.delete('testBots');
+      url.searchParams.delete('testCount');
+      if (selected.value === 'classic') url.searchParams.delete('map');
+      else url.searchParams.set('map', selected.value);
+      location.href = url.toString();
+    });
+  }
+  const createRoomMap = document.getElementById('createRoomMap');
+  if (createRoomMap) createRoomMap.textContent = MAP.name || netMapLabel(MAP.id);
   initTestTools();
+  let redirectedRoom = '';
+  try {
+    const raw = sessionStorage.getItem(NET_MAP_REDIRECT_KEY);
+    sessionStorage.removeItem(NET_MAP_REDIRECT_KEY);
+    if (raw) {
+      const pending = JSON.parse(raw);
+      if (pending && typeof pending.room === 'string') {
+        const room = NETP.normalizeRoomCode(pending.room);
+        if (room.length === NETP.ROOM_CODE_LENGTH) redirectedRoom = room;
+      }
+    }
+  } catch (e) {
+    try { sessionStorage.removeItem(NET_MAP_REDIRECT_KEY); } catch (ignored) {}
+  }
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
-  if (roomInput && invited) roomInput.value = invited;
+  const initialRoom = redirectedRoom || invited;
+  if (roomInput && initialRoom) roomInput.value = initialRoom;
   const note = document.getElementById('menuNote');
-  if (note && invited) note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
+  if (redirectedRoom) {
+    netOpenJoinPanel(redirectedRoom);
+    if (note) note.textContent = 'Esta sala usa otro mapa; ya cargamos el mapa correcto. Escribe tu nombre y únete de nuevo.';
+  } else if (note && invited) {
+    note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
+  }
 
   const createPanel = document.getElementById('createRoomPanel');
   const createConfirm = document.getElementById('createRoomConfirm');
@@ -7823,6 +7955,8 @@ function initNetworkUI() {
   document.getElementById('copyRoom').addEventListener('click', async () => {
     const u = new URL(location.href);
     u.searchParams.set('room', NET.room);
+    if (NET.config.map === 'grande') u.searchParams.set('map', 'grande');
+    else u.searchParams.delete('map');
     u.searchParams.delete('autostart');
     try {
       await navigator.clipboard.writeText(u.toString());

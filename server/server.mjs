@@ -42,7 +42,8 @@ function publicRoomConfig(room) {
     name: room.name,
     locked: room.password.length > 0,
     bots: room.bots,
-    max: Protocol.MAX_PLAYERS
+    max: Protocol.MAX_PLAYERS,
+    map: room.map
   };
 }
 
@@ -147,7 +148,8 @@ export function createRelayServer(options = {}) {
         players: room.members.size,
         max: Protocol.MAX_PLAYERS,
         bots: room.bots,
-        locked: room.password.length > 0
+        locked: room.password.length > 0,
+        map: room.map
       });
     }
 
@@ -376,7 +378,8 @@ export function createRelayServer(options = {}) {
       name: message.roomName || `Sala de ${name}`,
       password: message.password,
       bots: message.bots,
-      listed: message.listed
+      listed: message.listed,
+      map: message.map
     });
     if (!options.ok) {
       sendError(peer, 'invalid-room-config', options.error);
@@ -403,7 +406,8 @@ export function createRelayServer(options = {}) {
       members: new Map(),
       started: false,
       round: 0,
-      listed: options.value.listed
+      listed: options.value.listed,
+      map: options.value.map
     };
     rooms.set(code, room);
     enterRoom(peer, room, 'host', name);
@@ -415,6 +419,14 @@ export function createRelayServer(options = {}) {
     const name = Protocol.cleanPlayerName(message.name);
     if (!name) {
       sendError(peer, 'invalid-name', 'Choose a player name.');
+      return;
+    }
+
+    const clientMap = Protocol.sanitizeMapId(
+      message.map === undefined ? Protocol.DEFAULT_MAP_ID : message.map
+    );
+    if (!clientMap.ok) {
+      sendError(peer, 'invalid-map', clientMap.error);
       return;
     }
 
@@ -436,6 +448,10 @@ export function createRelayServer(options = {}) {
     }
     if (room.members.size >= Protocol.MAX_PLAYERS) {
       sendError(peer, 'room-full', 'That room is full.');
+      return;
+    }
+    if (clientMap.value !== room.map) {
+      sendError(peer, 'wrong-map', 'This room uses another map.', { map: room.map });
       return;
     }
 

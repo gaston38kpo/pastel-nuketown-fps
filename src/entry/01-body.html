@@ -44,6 +44,13 @@
       <span>Nombre de jugador</span>
       <input id="playerName" maxlength="16" autocomplete="nickname" spellcheck="false" value="Jugador">
     </label>
+    <label class="identity setup-only" for="mapSelect">
+      <span>Mapa</span>
+      <select id="mapSelect">
+        <option value="classic">Ito clásico (2 casas)</option>
+        <option value="grande">Avenida grande (4 casas, 10 jugadores)</option>
+      </select>
+    </label>
     <div class="menu-actions">
       <button class="menu-btn" id="play">Partida con bots</button>
       <div class="menu-row setup-only">
@@ -103,6 +110,7 @@
         <span>Cantidad de bots</span>
         <select id="createBotCount"><option value="0" selected>0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
       </label>
+      <div class="room-field compact"><span>Mapa de la sala</span><b id="createRoomMap">Ito clásico</b><small>Se elige en el menú principal</small></div>
     </div>
     <label class="listed" for="roomPublic">
       <input type="checkbox" id="roomPublic" checked>
@@ -140,6 +148,7 @@
     <div class="lobby-config">
       <label for="lobbyBotCount"><span>Cantidad de bots</span><small id="lobbyBotHint">El anfitrión puede ajustarlo antes de iniciar</small></label>
       <select id="lobbyBotCount"><option value="0">0 (solo humanos)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      <b id="lobbyMap">Ito clásico</b>
       <b id="lobbyCombatants">1 participante en total</b>
     </div>
     <div class="lobby-actions">

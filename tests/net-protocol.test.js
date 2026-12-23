@@ -36,7 +36,7 @@ function validInput(overrides) {
   }, overrides);
 }
 
-function websocketClient(url) {
+function websocketClient(url, keepConfig = false) {
   const ws = new WebSocket(url);
   const queued = [];
   const waiters = [];
@@ -44,7 +44,7 @@ function websocketClient(url) {
   ws.on('message', (raw) => {
     const message = JSON.parse(raw.toString('utf8'));
     if (message.v === Protocol.VERSION) message.v = 1;
-    delete message.config;
+    if (!keepConfig) delete message.config;
     const waiterIndex = waiters.findIndex((waiter) => waiter.predicate(message));
     if (waiterIndex === -1) {
       queued.push(message);
@@ -122,8 +122,10 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 5);
+  assert.equal(Protocol.VERSION, 6);
   assert.equal(Protocol.MAX_PLAYERS, 10);
+  assert.deepEqual(Protocol.MAP_IDS, ['classic', 'grande']);
+  assert.equal(Protocol.DEFAULT_MAP_ID, 'classic');
   assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
 });
 
@@ -151,7 +153,7 @@ test('sanitizes room names, passwords, visibility, and bounded bot counts', () =
   });
   assert.equal(options.ok, true);
   assert.deepEqual(options.value, {
-    name: 'Pastel Sala', password: 'secret', bots: 2, listed: false
+    name: 'Pastel Sala', password: 'secret', bots: 2, listed: false, map: 'classic'
   });
   assert.equal(Protocol.sanitizeRoomOptions({ name: 'Sala por defecto' }).value.bots, 0);
   assert.equal(Protocol.sanitizeRoomOptions(null).ok, false);
@@ -199,7 +201,8 @@ test('cleans public room summaries without exposing passwords', () => {
     players: 1,
     max: 4,
     bots: 2,
-    locked: true
+    locked: true,
+    map: 'classic'
   }]);
   assert.equal('password' in summaries[0], false);
   assert.equal(Protocol.cleanRoomSummaries([{ code: 'ABC234', name: 'Sala', host: 'Anf', players: 1, max: 4, bots: 4, locked: false }]).length, 0);
@@ -744,7 +747,8 @@ test('the room browser lists only rooms you could actually join', async (t) => {
       players: 1,
       max: Protocol.MAX_PLAYERS,
       bots: 0,
-      locked: false
+      locked: false,
+      map: 'classic'
     }
   ]);
 
@@ -776,6 +780,39 @@ test('the room browser lists only rooms you could actually join', async (t) => {
 
   secret.ws.terminate();
   guest.ws.terminate();
+});
+
+test('rooms enforce their selected map and advertise it to guests and the browser', async (t) => {
+  let nextId = 0;
+  const { port } = await startRelay(t, {
+    idFactory: () => `map-${++nextId}`,
+    roomRandom: () => 0
+  });
+  const url = `ws://127.0.0.1:${port}/ws`;
+  const host = websocketClient(url, true);
+  const guest = websocketClient(url, true);
+  await Promise.all([host.opened, guest.opened]);
+
+  host.send({ t: 'create', v: 1, name: 'Host', map: 'grande' });
+  const created = await host.next('room');
+  assert.equal(created.config.map, 'grande');
+  await host.next('members');
+
+  const listed = await fetch(`http://127.0.0.1:${port}/rooms`).then((response) => response.json());
+  assert.equal(listed.rooms.length, 1);
+  assert.equal(listed.rooms[0].map, 'grande');
+
+  guest.send({ t: 'join', v: 1, room: created.room, name: 'Guest', map: 'classic' });
+  const mismatch = await guest.next('error');
+  assert.equal(mismatch.code, 'wrong-map');
+  assert.equal(mismatch.map, 'grande');
+  await expectNoMessage(host, 'members');
+
+  guest.send({ t: 'join', v: 1, room: created.room, name: 'Guest', map: 'grande' });
+  const joined = await guest.next('room');
+  assert.equal(joined.config.map, 'grande');
+  assert.equal(joined.members.length, 2);
+  assert.equal((await host.next('members')).members.length, 2);
 });
 
 test('room summary cleaning honors list limits', () => {

@@ -7,6 +7,7 @@
    ===================================================================== */
 
 const NETP = globalThis.PASTEL_ITO_PROTOCOL;
+const NET_MAP_REDIRECT_KEY = 'pastel-ito-map-redirect';
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -15,7 +16,8 @@ const NET = {
   phase: 'idle',                // idle | connecting | lobby | playing
   socket: null,
   room: '',
-  config: { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 },
+  config: { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10,
+    map: MAP ? (MAP.id === 'test' ? 'classic' : MAP.id) : (NETP ? NETP.DEFAULT_MAP_ID : 'classic') },
   id: '',
   members: [],
   round: 0,
@@ -42,6 +44,13 @@ function netIsGuest() { return NET.mode === 'guest'; }
 function netIsMultiplayer() { return netIsHost() || netIsGuest(); }
 function netHasTransport() { return NET.mode !== 'solo'; }
 function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSocket.OPEN; }
+
+function netMapLabel(id) {
+  if (id === 'classic') return 'Ito clásico';
+  if (id === 'grande') return 'Avenida grande';
+  if (id === 'test') return 'Mapa de pruebas';
+  return id;
+}
 
 function netColorForIndex(i) {
   const c = BOT_COLORS[(i + 7) % BOT_COLORS.length];
@@ -152,7 +161,7 @@ function netRenderRooms(rooms, message) {
     const roomName = document.createElement('span');
     roomName.textContent = (room.locked ? '🔒 ' : '') + room.name;
     const host = document.createElement('small');
-    host.textContent = 'Anfitrión: ' + room.host;
+    host.textContent = 'Anfitrión: ' + room.host + ' · Mapa: ' + netMapLabel(room.map);
     summary.append(roomName, host);
     li.appendChild(summary);
 
@@ -250,7 +259,13 @@ function netCleanMembers(value) {
 }
 
 function netCleanRoomConfig(value, humanCount) {
-  return NETP.cleanPublicRoomConfig(value, humanCount);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const map = NETP.sanitizeMapId(value.map);
+  if (!map.ok) return null;
+  const config = NETP.cleanPublicRoomConfig(value, humanCount);
+  if (!config) return null;
+  config.map = map.value;
+  return config;
 }
 
 function netStatus(text, kind) {
@@ -283,6 +298,7 @@ function netErrorText(code) {
     'not-in-room': 'Primero crea o únete a una sala.',
     'invalid-room-config': 'El nombre, la contraseña o los bots de la sala no son válidos.',
     'wrong-password': 'Contraseña de sala incorrecta.',
+    'wrong-map': 'La sala usa otro mapa. Recargando el mapa correcto…',
     'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
     'config-locked': 'No puedes cambiar la configuración durante la partida.',
     'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
@@ -307,11 +323,42 @@ function netRecoverVersionMismatch(message) {
   setTimeout(() => location.reload(), 600);
 }
 
+function netRedirectToRoomMap(roomCode, mapId) {
+  const checked = NETP.sanitizeMapId(mapId);
+  const room = NETP.normalizeRoomCode(roomCode);
+  if (!checked.ok || room.length !== NETP.ROOM_CODE_LENGTH || checked.value === MAP.id) return false;
+
+  try {
+    const raw = sessionStorage.getItem(NET_MAP_REDIRECT_KEY);
+    let pending = null;
+    if (raw) {
+      try { pending = JSON.parse(raw); } catch (e) {}
+    }
+    if (pending && pending.room === room && pending.map === checked.value) return false;
+    sessionStorage.setItem(NET_MAP_REDIRECT_KEY, JSON.stringify({ room: room, map: checked.value }));
+  } catch (e) {
+    return false;
+  }
+
+  const url = new URL(location.href);
+  if (checked.value === 'classic') url.searchParams.delete('map');
+  else url.searchParams.set('map', checked.value);
+  url.searchParams.set('room', room);
+  url.searchParams.delete('autostart');
+  netResetTransport();
+  netShowMainMenu();
+  netStatus(netErrorText('wrong-map'));
+  location.href = url.toString();
+  return true;
+}
+
 function netRenderRoomConfig() {
   const name = document.getElementById('lobbyName');
   if (name) name.textContent = NET.config.name || 'Sala multijugador';
   const lock = document.getElementById('lobbyLock');
   if (lock) lock.textContent = NET.config.locked ? '🔒 Con contraseña' : 'Abierta a todos';
+  const map = document.getElementById('lobbyMap');
+  if (map) map.textContent = netMapLabel(NET.config.map);
   const bots = document.getElementById('lobbyBotCount');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
@@ -423,7 +470,8 @@ function netResetTransport() {
   NET.mode = 'solo';
   NET.phase = 'idle';
   NET.room = '';
-  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10 };
+  NET.config = { name: '', locked: false, bots: 0, max: NETP ? NETP.MAX_PLAYERS : 10,
+    map: MAP ? (MAP.id === 'test' ? 'classic' : MAP.id) : (NETP ? NETP.DEFAULT_MAP_ID : 'classic') };
   NET.id = '';
   NET.members = [];
   NET.round = 0;
@@ -447,10 +495,6 @@ function netConnect(kind, requestedRoom) {
     netStatus('El mapa de pruebas solo funciona en partida local.', 'error');
     return;
   }
-  if (MAP.id !== 'grande') {
-    netStatus('El mapa clásico solo funciona en partida local.', 'error');
-    return;
-  }
   if (!NETP || typeof WebSocket !== 'function') {
     netStatus('Este navegador no admite multijugador.', 'error');
     return;
@@ -469,7 +513,8 @@ function netConnect(kind, requestedRoom) {
     name: document.getElementById('createRoomName').value,
     password: document.getElementById('createRoomPassword').value,
     bots: Number(document.getElementById('createBotCount').value),
-    listed: !!document.getElementById('roomPublic').checked
+    listed: !!document.getElementById('roomPublic').checked,
+    map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
   }) : null;
   if (createOptions && !createOptions.ok) {
     netStatus('Revisa el nombre, la contraseña y los bots de la sala.', 'error');
@@ -531,11 +576,13 @@ function netConnect(kind, requestedRoom) {
       netSend({
         t: 'create', v: NETP.VERSION, name: w.name,
         roomName: w.roomName, password: w.password,
-        bots: w.bots, listed: w.listed
+        bots: w.bots, listed: w.listed,
+        map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
       });
     } else {
       netSend({
-        t: 'join', v: NETP.VERSION, room: w.room, name: w.name, password: w.password
+        t: 'join', v: NETP.VERSION, room: w.room, name: w.name, password: w.password,
+        map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
       });
     }
   });
@@ -587,6 +634,12 @@ function netHandleWire(raw) {
         (msg.role !== 'host' && msg.role !== 'guest') || !members || !config ||
         !members.some(member => member.id === msg.id && member.role === msg.role)) {
       if (NET.socket) try { NET.socket.close(1008, 'invalid room handshake'); } catch (e) {}
+      return;
+    }
+    if (msg.role === 'guest' && MAP.id !== 'test' && config.map !== MAP.id) {
+      if (!netRedirectToRoomMap(room, config.map) && NET.socket) {
+        try { NET.socket.close(1008, 'room map mismatch'); } catch (e) {}
+      }
       return;
     }
     if (NET.connectTimer) clearTimeout(NET.connectTimer);
@@ -685,6 +738,10 @@ function netHandleWire(raw) {
     return;
   }
   if (msg.t === 'error') {
+    if (msg.code === 'wrong-map' && NETP.sanitizeMapId(msg.map).ok && msg.map !== MAP.id) {
+      const room = NET.wanted && NET.wanted.room;
+      if (netRedirectToRoomMap(room, msg.map)) return;
+    }
     if (msg.code === 'version') {
       NET.starting = false;
       netResetTransport();
@@ -1350,12 +1407,55 @@ function initNetworkUI() {
     name.value = NETP.cleanPlayerName(saved || ('Jugador' + randi(10, 99)));
     name.addEventListener('change', () => { name.value = NETP.cleanPlayerName(name.value); });
   }
+  const mapSelect = document.getElementById('mapSelect');
+  if (mapSelect) {
+    mapSelect.value = MAP.id === 'test' ? 'classic' : MAP.id;
+    if (TEST_MODE) {
+      const mapLabel = mapSelect.closest('label');
+      if (mapLabel) mapLabel.hidden = true;
+      mapSelect.disabled = true;
+    }
+    mapSelect.addEventListener('change', () => {
+      const selected = NETP.sanitizeMapId(mapSelect.value);
+      if (!selected.ok) return;
+      const url = new URL(location.href);
+      url.searchParams.delete('room');
+      url.searchParams.delete('autostart');
+      url.searchParams.delete('testBots');
+      url.searchParams.delete('testCount');
+      if (selected.value === 'classic') url.searchParams.delete('map');
+      else url.searchParams.set('map', selected.value);
+      location.href = url.toString();
+    });
+  }
+  const createRoomMap = document.getElementById('createRoomMap');
+  if (createRoomMap) createRoomMap.textContent = MAP.name || netMapLabel(MAP.id);
   initTestTools();
+  let redirectedRoom = '';
+  try {
+    const raw = sessionStorage.getItem(NET_MAP_REDIRECT_KEY);
+    sessionStorage.removeItem(NET_MAP_REDIRECT_KEY);
+    if (raw) {
+      const pending = JSON.parse(raw);
+      if (pending && typeof pending.room === 'string') {
+        const room = NETP.normalizeRoomCode(pending.room);
+        if (room.length === NETP.ROOM_CODE_LENGTH) redirectedRoom = room;
+      }
+    }
+  } catch (e) {
+    try { sessionStorage.removeItem(NET_MAP_REDIRECT_KEY); } catch (ignored) {}
+  }
   const roomInput = document.getElementById('roomCode');
   const invited = NETP.normalizeRoomCode(QS.get('room') || '');
-  if (roomInput && invited) roomInput.value = invited;
+  const initialRoom = redirectedRoom || invited;
+  if (roomInput && initialRoom) roomInput.value = initialRoom;
   const note = document.getElementById('menuNote');
-  if (note && invited) note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
+  if (redirectedRoom) {
+    netOpenJoinPanel(redirectedRoom);
+    if (note) note.textContent = 'Esta sala usa otro mapa; ya cargamos el mapa correcto. Escribe tu nombre y únete de nuevo.';
+  } else if (note && invited) {
+    note.textContent = 'Enlace de invitación detectado. Escribe tu nombre para unirte a la sala ' + invited + '.';
+  }
 
   const createPanel = document.getElementById('createRoomPanel');
   const createConfirm = document.getElementById('createRoomConfirm');
@@ -1436,6 +1536,8 @@ function initNetworkUI() {
   document.getElementById('copyRoom').addEventListener('click', async () => {
     const u = new URL(location.href);
     u.searchParams.set('room', NET.room);
+    if (NET.config.map === 'grande') u.searchParams.set('map', 'grande');
+    else u.searchParams.delete('map');
     u.searchParams.delete('autostart');
     try {
       await navigator.clipboard.writeText(u.toString());

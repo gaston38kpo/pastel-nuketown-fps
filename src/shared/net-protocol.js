@@ -14,8 +14,10 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
   var MAX_PLAYERS = 10;
+  var MAP_IDS = Object.freeze(['classic', 'grande']);
+  var DEFAULT_MAP_ID = 'classic';
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
   var MAX_ROOM_NAME_LENGTH = 32;
@@ -33,6 +35,14 @@
       value: value,
       error: error
     };
+  }
+
+  function sanitizeMapId(value) {
+    var map = value === undefined ? DEFAULT_MAP_ID : value;
+    if (typeof map !== 'string' || MAP_IDS.indexOf(map) === -1) {
+      return result(false, null, 'map is not supported');
+    }
+    return result(true, map, null);
   }
 
   function isFiniteNumber(value) {
@@ -155,11 +165,15 @@
       return result(false, null, 'listed must be a boolean');
     }
 
+    var map = sanitizeMapId(value.map);
+    if (!map.ok) return map;
+
     return result(true, {
       name: name,
       password: password.value,
       bots: bots.value,
-      listed: listed
+      listed: listed,
+      map: map.value
     }, null);
   }
 
@@ -177,12 +191,14 @@
     if (humans > capacity) return null;
 
     var bots = sanitizeBotCount(value.bots, capacity - humans);
-    if (!bots.ok) return null;
+    var map = sanitizeMapId(value.map);
+    if (!bots.ok || !map.ok) return null;
     return {
       name: name,
       locked: value.locked,
       bots: bots.value,
-      max: capacity
+      max: capacity,
+      map: map.value
     };
   }
 
@@ -216,7 +232,8 @@
           raw.players >= capacity) continue;
 
       var bots = sanitizeBotCount(raw.bots, capacity - raw.players);
-      if (!bots.ok || typeof raw.locked !== 'boolean') continue;
+      var map = sanitizeMapId(raw.map);
+      if (!bots.ok || !map.ok || typeof raw.locked !== 'boolean') continue;
 
       seen[code] = true;
       out.push({
@@ -226,7 +243,8 @@
         players: raw.players,
         max: capacity,
         bots: bots.value,
-        locked: raw.locked
+        locked: raw.locked,
+        map: map.value
       });
     }
 
@@ -388,6 +406,8 @@
   return Object.freeze({
     VERSION: VERSION,
     MAX_PLAYERS: MAX_PLAYERS,
+    MAP_IDS: MAP_IDS,
+    DEFAULT_MAP_ID: DEFAULT_MAP_ID,
     MAX_MESSAGE_BYTES: MAX_MESSAGE_BYTES,
     MAX_PLAYER_NAME_LENGTH: MAX_PLAYER_NAME_LENGTH,
     MAX_ROOM_NAME_LENGTH: MAX_ROOM_NAME_LENGTH,
@@ -402,6 +422,7 @@
     cleanPlayerName: cleanPlayerName,
     cleanRoomName: cleanRoomName,
     cleanRoomPassword: cleanRoomPassword,
+    sanitizeMapId: sanitizeMapId,
     sanitizeRoomPassword: sanitizeRoomPassword,
     sanitizeBotCount: sanitizeBotCount,
     sanitizeRoomOptions: sanitizeRoomOptions,

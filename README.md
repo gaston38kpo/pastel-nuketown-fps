@@ -51,11 +51,13 @@ The WebSocket relay accepts any origin by default. Players on your local network
 
 ### Maps
 
-The default map is **Avenida grande**, a 120 × 80 m town (four times the area of the original arena): four two-storey houses around a central crossroads, a long avenue, expanded yards with cover crates, 20 mirrored spawn points and room for 10 players in solo and online rooms. The original two-house layout remains available for local play at `?map=classic`; because the map is fixed per client at load time, alternate maps cannot create or join online rooms.
+The original two-house **Ito clásico** arena is the default. Use the title-screen **Mapa** selector to switch to **Avenida grande**, a 120 × 80 m town (four times the classic area) with four two-storey houses around a central crossroads, a long avenue, expanded yards with cover crates and 20 mirrored spawn points. Solo matches use the selected map, and the direct `?map=grande` link still works.
+
+Online rooms keep the host's chosen map. It is shown in the create-room panel, lobby, public room list and invite links. If a guest loads a different map, the game reloads the room's map and reopens the join panel before they join; room passwords are never stored for that redirect.
 
 ### Testing map
 
-Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the regular large map.
+Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the default classic map.
 
 ## Controls
 

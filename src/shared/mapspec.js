@@ -10,9 +10,9 @@
      symmetric about the origin (classic two-house layout): lots are emitted
      in House A local coordinates and rotated/translated per lot.
 
-     Default map "grande": x in [-60, 60], z in [-40, 40], four houses
-     around a central crossroads.
-     Classic map "classic" (?map=classic): x in [-30, 30], z in [-20, 20].
+     Default map "classic": x in [-30, 30], z in [-20, 20], two houses.
+     Large map "grande" (?map=grande): x in [-60, 60], z in [-40, 40],
+     four houses around a central crossroads.
      y = 0 ground, 3.3 = upper floor, 6.6 = roof top
 
    DATA
@@ -26,24 +26,24 @@
    ===================================================================== */
 (function (root, factory) {
   const maps = factory();
-  /* `?map=classic` loads the original small town, `?map=test` the hidden
-     testing arena. Both are chosen once at parse time because this file
-     loads before the engine. */
+  /* `?map=grande` loads the large town, `?map=test` the hidden testing
+     arena. The original classic town is the default. The map is chosen once
+     at parse time because this file loads before the engine. */
   let requested = null;
   try {
     requested = typeof location !== 'undefined' &&
       new URLSearchParams(location.search).get('map');
   } catch (e) {}
   if (typeof module !== 'undefined' && module.exports) {
-    const exported = maps.grande;
+    const exported = maps.classic;
     Object.defineProperty(exported, 'testMap', { value: maps.test, enumerable: false });
-    Object.defineProperty(exported, 'classicMap', { value: maps.classic, enumerable: false });
+    Object.defineProperty(exported, 'largeMap', { value: maps.grande, enumerable: false });
     module.exports = exported;
   }
   if (root) {
     root.PASTEL_ITO_MAP = requested === 'test' ? maps.test
-      : (requested === 'classic' ? maps.classic : maps.grande);
-    root.PASTEL_ITO_MAPS = { main: maps.grande, grande: maps.grande, classic: maps.classic, test: maps.test };
+      : (requested === 'grande' ? maps.grande : maps.classic);
+    root.PASTEL_ITO_MAPS = { main: maps.classic, classic: maps.classic, grande: maps.grande, test: maps.test };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -234,7 +234,7 @@
   }
 
   /* =====================================================================
-     CLASSIC MAP — the original two-house layout (?map=classic, local only).
+     CLASSIC MAP — the original two-house layout and default town.
      ===================================================================== */
   function buildClassicMap() {
     return buildTown({
@@ -279,7 +279,7 @@
   }
 
   /* =====================================================================
-     GRANDE MAP — the default 10-player town. 120x80 m (4x the classic
+     GRANDE MAP — the selectable 10-player town. 120x80 m (4x the classic
      area): four two-storey houses around a central crossroads, a long
      avenue, expanded yards and backyards, 20 mirrored spawns.
      ===================================================================== */
