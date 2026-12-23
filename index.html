@@ -7967,10 +7967,6 @@ function netHandleWire(raw) {
 function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
-  if (NET.members.length + NET.config.bots < 2) {
-    netStatus('Se necesitan al menos dos participantes; invita a otro jugador.', 'error');
-    return;
-  }
   NET.starting = true;
   const start = document.getElementById('netStart');
   const again = document.getElementById('again');

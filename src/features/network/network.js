@@ -364,15 +364,19 @@ function netRenderRoomConfig() {
   const map = document.getElementById('lobbyMap');
   if (map) map.textContent = netMapLabel(NET.config.map);
   const bots = document.getElementById('lobbyBotCount');
+  const botsField = document.getElementById('lobbyBotField');
   if (bots) {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
     for (const option of bots.options) option.disabled = Number(option.value) > maxBots;
     bots.value = String(Math.min(NET.config.bots, maxBots));
     bots.disabled = !netIsHost() || NET.phase !== 'lobby' || !TEST_USER;
+    // Bot setup is a testing tool: hide it entirely for everyone else.
+    bots.hidden = !TEST_USER;
   }
+  if (botsField) botsField.hidden = !TEST_USER;
   const hint = document.getElementById('lobbyBotHint');
   if (hint) hint.textContent = netIsHost()
-    ? (TEST_USER ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo usertesting puede configurar bots')
+    ? 'El anfitrión puede ajustarlo antes de iniciar'
     : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
   if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
@@ -789,10 +793,6 @@ function netHandleWire(raw) {
 function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
-  if (NET.members.length + NET.config.bots < 2) {
-    netStatus('Se necesitan al menos dos participantes; invita a otro jugador.', 'error');
-    return;
-  }
   NET.starting = true;
   const start = document.getElementById('netStart');
   const again = document.getElementById('again');

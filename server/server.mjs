@@ -533,10 +533,6 @@ export function createRelayServer(options = {}) {
         return;
       }
       peer.room.bots = Math.min(peer.room.bots, Protocol.MAX_PLAYERS - peer.room.members.size);
-      if (peer.room.members.size + peer.room.bots < 2) {
-        sendError(peer, 'not-enough-players', 'At least two combatants are required.');
-        return;
-      }
       peer.room.started = true;
       peer.room.round++;
       for (const member of peer.room.members.values()) member.lastSeq = -1;
