@@ -122,11 +122,11 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 7);
+  assert.equal(Protocol.VERSION, 8);
   assert.equal(Protocol.MAX_PLAYERS, 10);
   assert.deepEqual(Protocol.MAP_IDS, ['classic', 'grande', 'dust2']);
   assert.equal(Protocol.DEFAULT_MAP_ID, 'classic');
-  assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
+  assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle', 'bazooka']);
 });
 
 test('identifies the usertesting player case-insensitively', () => {
@@ -289,6 +289,12 @@ test('crouch and nadeSeq default safely when omitted by an older client', () => 
   assert.equal(sanitized.ok, true);
   assert.equal(sanitized.value.crouch, false);
   assert.equal(sanitized.value.nadeSeq, 0);
+});
+
+test('accepts the bazooka as a selectable weapon in inputs', () => {
+  const sanitized = Protocol.sanitizeInput(validInput({ weapon: 'bazooka' }), 0);
+  assert.equal(sanitized.ok, true);
+  assert.equal(sanitized.value.weapon, 'bazooka');
 });
 
 test('rejects stale sequences, malformed controls, and unknown weapons', () => {

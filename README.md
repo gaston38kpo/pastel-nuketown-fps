@@ -13,7 +13,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 - **Human-first matches** — multiplayer rooms default to zero bots; only the `usertesting` host can choose 0–3 bots before each round
 - **Self-contained hosting** — the page, room browser, WebSocket relay, renderer, music, and game resources all run from the same deployment
 - **AI bots** — three difficulty levels (easy, normal, hard) with navigation mesh pathfinding, burst-fire combat, and retreat behaviour
-- **Three weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier)
+- **Four weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier) and MERINGUE (bazooka with a straight-flying explosive rocket and splash damage)
 - **Grenades** — press G to throw a bouncing, fused pastel grenade with radius damage (2 per life, refilled on respawn); throws and explosions are synced in multiplayer
 - **LAN play** — the relay accepts any origin by default, so players on a local network can join without configuration
 - **Single-file build** — the entire client compiles to one `index.html` via a Node.js script that runs on Windows, macOS and Linux; no bundler, no framework
@@ -68,7 +68,7 @@ The **Mapa de pruebas** is part of the map list for everyone and works only in l
 | Left click | Fire |
 | Right click (hold) | Aim down sights — tighter spread, zoom and reduced recoil; the LOLLIPOP rifle uses a full sniper scope |
 | Scroll wheel | Cycle weapon |
-| 1 / 2 / 3 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP |
+| 1 / 2 / 3 / 4 | Select BUBBLEGUN / MARSHMALLOW / LOLLIPOP / MERINGUE |
 | R | Reload |
 | G | Throw a grenade (2 per life; refilled on respawn) |
 | Shift | Sprint |
@@ -85,6 +85,11 @@ The **Mapa de pruebas** is part of the map list for everyone and works only in l
 | 1 | BUBBLEGUN | SMG | 30 | 15 | Full-auto, 720 RPM, 1.9x headshot |
 | 2 | MARSHMALLOW | Shotgun | 7 | 13 × 9 | Pump-action, 95 RPM, close range |
 | 3 | LOLLIPOP | Rifle | 10 | 52 | Semi-auto, 165 RPM, 2.2x headshot |
+| 4 | MERINGUE | Bazooka | 1 | 115 (blast) | Semi-auto rocket, straight flight, 5.2 m splash radius, 2.4 s reload |
+
+### Bazooka
+
+The MERINGUE fires a straight-flying rocket that explodes on the first wall or actor it touches. A direct hit deals full blast damage; nearby targets take falloff damage within a 5.2 m radius, blocked by walls (standing in your own blast hurts you at reduced damage). You carry one rocket loaded with eight in reserve. In multiplayer the host simulates every rocket and relays spawn/explosion events, so guests see the same flight path and blast.
 
 ### Grenades
 
@@ -111,7 +116,7 @@ src/
   features/
     world/world.js        Three.js scene driven by mapspec.js lots and layout
     physics/physics.js    AABB collision, raycasts, movement
-    weapons/weapons.js    weapon stats, viewmodel, grenade mesh
+    weapons/weapons.js    weapon stats, viewmodel, grenade & rocket meshes
     actors/actors.js      character models, animation
     fx/fx.js              particles, tracers, muzzle flash, explosions
     game/game.js          match flow, player control, combat, grenades, bot wiring

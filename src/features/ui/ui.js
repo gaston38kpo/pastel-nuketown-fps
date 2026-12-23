@@ -36,7 +36,7 @@ function updateHUD() {
   elAmmo.classList.toggle('empty', p.ammo === 0);
   elReload.textContent = p.reloadT > 0 ? 'Recargando' : (p.ammo === 0 ? 'Pulsa R para recargar' : '');
 
-  const order = ['smg', 'shotgun', 'rifle'];
+  const order = ['smg', 'shotgun', 'rifle', 'bazooka'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
 
   const nades = p.nades === undefined ? GRENADE.carry : p.nades;
@@ -61,7 +61,7 @@ function updateCrosshair(dt) {
   const w = p ? WBY[p.weapon] : WEAPONS[0];
   const ads = !!(p && p.ads);
   const scoped = sniperScoped(p);
-  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
+  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : (w.id === 'bazooka' ? 12 : 0)) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
   crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
   if (elScope) elScope.classList.toggle('on', scoped);

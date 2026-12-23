@@ -21,7 +21,8 @@ const G = {
   time: 0, started: false, over: false, paused: false,
   winner: null, frozen: false, hintT: 0,
   fixedAcc: 0, tick: 0,
-  nades: [], nadeSeq: 0
+  nades: [], nadeSeq: 0,
+  rockets: [], rocketSeq: 0
 };
 
 /* =====================================================================
@@ -151,11 +152,13 @@ function respawnActor(a, instant) {
    ===================================================================== */
 function setupMatch() {
   clearGrenades();
+  clearRockets();
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
   G.time = 0; G.tick = 0; G.over = false; G.winner = null;
   G.nadeSeq = 0;
+  G.rocketSeq = 0;
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
@@ -175,7 +178,7 @@ function setupMatch() {
   G.actors.push(player);
 
   const skills = ['easy', 'normal', 'normal', 'hard', 'normal', 'hard', 'easy', 'normal'];
-  const guns   = ['smg', 'shotgun', 'smg', 'rifle', 'smg', 'shotgun', 'rifle', 'smg'];
+  const guns   = ['smg', 'shotgun', 'smg', 'rifle', 'smg', 'bazooka', 'rifle', 'shotgun'];
   const remoteRoster = typeof netAuthorityRoster === 'function' ? netAuthorityRoster() : [];
   for (let i = 0; i < remoteRoster.length; i++) {
     const member = remoteRoster[i];
@@ -310,32 +313,36 @@ function fireWeapon(a) {
   }
 
   const shotLines = [];
-  for (let p = 0; p < w.pellets; p++) {
-    const yaw = a.aimYaw + rand(-spread, spread) * (p ? 1.6 : 0.35);
-    const pit = a.aimPitch + rand(-spread, spread) * (p ? 1.6 : 0.35);
-    const cp = Math.cos(pit);
-    const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
-    const hit = hitscan(ex, ey, ez, dx, dy, dz, w.range, G.actors, a.id);
-    const endX = hit ? hit.px : ex + dx * w.range;
-    const endY = hit ? hit.py : ey + dy * w.range;
-    const endZ = hit ? hit.pz : ez + dz * w.range;
-    shotLines.push([mx, my, mz, endX, endY, endZ]);
+  if (w.rocket) {
+    if (!visualOnly) spawnRocket(a, spread);
+  } else {
+    for (let p = 0; p < w.pellets; p++) {
+      const yaw = a.aimYaw + rand(-spread, spread) * (p ? 1.6 : 0.35);
+      const pit = a.aimPitch + rand(-spread, spread) * (p ? 1.6 : 0.35);
+      const cp = Math.cos(pit);
+      const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
+      const hit = hitscan(ex, ey, ez, dx, dy, dz, w.range, G.actors, a.id);
+      const endX = hit ? hit.px : ex + dx * w.range;
+      const endY = hit ? hit.py : ey + dy * w.range;
+      const endZ = hit ? hit.pz : ez + dz * w.range;
+      shotLines.push([mx, my, mz, endX, endY, endZ]);
 
-    if (p === 0 || w.pellets <= 3 || p % 3 === 0)
-      fxTracer(mx, my, mz, endX, endY, endZ, C(a.isPlayer ? (w.tracer || 0xfff0c0) : a.colors.trim));
+      if (p === 0 || w.pellets <= 3 || p % 3 === 0)
+        fxTracer(mx, my, mz, endX, endY, endZ, C(a.isPlayer ? (w.tracer || 0xfff0c0) : a.colors.trim));
 
-    if (!hit) continue;
-    if (hit.kind === 'actor') {
-      const dmg = w.dmg * (hit.head ? w.headMul : 1);
-      if (!visualOnly) applyDamage(hit.actor, dmg, a, hit.head, endX, endY, endZ);
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
-    } else if (hit.kind === 'mannequin') {
-      hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
-      hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
-      SFX.tone(520, 300, 0.12, 0.14, 'triangle', endX, endY, endZ);
-    } else {
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+      if (!hit) continue;
+      if (hit.kind === 'actor') {
+        const dmg = w.dmg * (hit.head ? w.headMul : 1);
+        if (!visualOnly) applyDamage(hit.actor, dmg, a, hit.head, endX, endY, endZ);
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
+      } else if (hit.kind === 'mannequin') {
+        hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
+        hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+        SFX.tone(520, 300, 0.12, 0.14, 'triangle', endX, endY, endZ);
+      } else {
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+      }
     }
   }
 
@@ -343,11 +350,11 @@ function fireWeapon(a) {
     const recoilMul = a.ads ? ADS_RECOIL_MUL : 1;
     vmFire(w, recoilMul);
     SFX.shoot(w.id);
-    fxShake(w.id === 'shotgun' ? 0.34 : (w.id === 'rifle' ? 0.24 : 0.09));
+    fxShake(w.id === 'bazooka' ? 0.42 : (w.id === 'shotgun' ? 0.34 : (w.id === 'rifle' ? 0.24 : 0.09)));
     // view kick
     G.player.pitch = clamp(G.player.pitch + w.kickRot * recoilMul * rand(0.7, 1.15), -1.45, 1.45);
     G.player.yaw += rand(-1, 1) * w.kickRot * 0.35 * recoilMul;
-    setCrosshairPunch((w.id === 'shotgun' ? 14 : 7) * recoilMul);
+    setCrosshairPunch((w.id === 'bazooka' ? 18 : (w.id === 'shotgun' ? 14 : 7)) * recoilMul);
   } else {
     SFX.shoot(w.id, a.pos.x, a.pos.y + 1.3, a.pos.z);
   }
@@ -531,21 +538,144 @@ function detonateGhostGrenade(nid, at) {
   fxNadeBoom(at[0], at[1], at[2]);
 }
 
+function applyBlast(x, y, z, owner, radius, maxDmg, minDmg, selfMul, directTarget) {
+  for (const a of G.actors.slice()) {
+    if (!a.alive) continue;
+    const cy = a.pos.y + 0.9;
+    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
+    if (d > radius) continue;
+    const direct = a === directTarget;
+    if (!direct && d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
+    const k = direct ? 1 : 1 - d / radius;
+    let dmg = minDmg + (maxDmg - minDmg) * k;
+    if (a === owner) dmg *= selfMul;
+    applyDamage(a, Math.max(1, Math.round(dmg)), owner, false, a.pos.x, cy, a.pos.z);
+  }
+}
+
 function explodeGrenade(n) {
   removeGrenade(n);
   const x = n.pos.x, y = Math.max(0.1, n.pos.y), z = n.pos.z;
   if (typeof netOnAuthoritativeNadeBoom === 'function') netOnAuthoritativeNadeBoom(n);
   fxNadeBoom(x, y, z);
-  for (const a of G.actors.slice()) {
-    if (!a.alive) continue;
-    const cy = a.pos.y + 0.9;
-    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
-    if (d > GRENADE.radius) continue;
-    if (d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
-    const k = 1 - d / GRENADE.radius;
-    let dmg = GRENADE.minDmg + (GRENADE.maxDmg - GRENADE.minDmg) * k;
-    if (a === n.owner) dmg *= GRENADE.selfMul;
-    applyDamage(a, Math.max(1, Math.round(dmg)), n.owner, false, a.pos.x, cy, a.pos.z);
+  applyBlast(x, y, z, n.owner, GRENADE.radius, GRENADE.maxDmg, GRENADE.minDmg, GRENADE.selfMul, null);
+}
+
+/* =====================================================================
+   BAZOOKA ROCKETS
+   The authority simulates a straight-flying rocket and explodes it on
+   the first hit; guests replay spawn/boom events as visual-only ghosts.
+   ===================================================================== */
+function clearRockets() {
+  for (const r of G.rockets) if (r.mesh) scene.remove(r.mesh);
+  G.rockets.length = 0;
+}
+
+function spawnRocket(a, spread) {
+  const s = spread || 0;
+  const yaw = a.aimYaw + rand(-s, s);
+  const pit = clamp(a.aimPitch + rand(-s, s), -1.5, 1.5);
+  const cp = Math.cos(pit);
+  const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
+  const ex = a.pos.x, ey = actorEye(a) - 0.08, ez = a.pos.z;
+  let ox = ex + dx * 0.6, oy = ey + dy * 0.6, oz = ez + dz * 0.6;
+  const wall = raycastMap(ex, ey + 0.08, ez, dx, dy, dz, 0.7);
+  if (wall) {
+    const t = Math.max(0.12, wall.dist - 0.12);
+    ox = ex + dx * t; oy = ey + dy * t; oz = ez + dz * t;
+  }
+  oy = Math.max(0.12, oy);
+  const r = {
+    rid: ++G.rocketSeq,
+    owner: a,
+    pos: { x: ox, y: oy, z: oz },
+    vel: { x: dx * ROCKET.speed, y: dy * ROCKET.speed, z: dz * ROCKET.speed },
+    age: 0, ghost: false, mesh: makeRocketMesh()
+  };
+  r.mesh.position.set(ox, oy, oz);
+  r.mesh.lookAt(ox + dx, oy + dy, oz + dz);
+  scene.add(r.mesh);
+  G.rockets.push(r);
+  if (typeof netOnAuthoritativeRocket === 'function') netOnAuthoritativeRocket(r);
+  return r;
+}
+
+function spawnGhostRocket(rid, at, vel) {
+  if (!Array.isArray(at) || !Array.isArray(vel)) return null;
+  for (const old of G.rockets) if (old.ghost && old.rid === rid) return old;
+  const r = {
+    rid: rid, owner: null,
+    pos: { x: at[0], y: at[1], z: at[2] },
+    vel: { x: vel[0], y: vel[1], z: vel[2] },
+    age: 0, ghost: true, mesh: makeRocketMesh()
+  };
+  const sp = Math.hypot(r.vel.x, r.vel.y, r.vel.z) || 1;
+  r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+  r.mesh.lookAt(r.pos.x + r.vel.x / sp, r.pos.y + r.vel.y / sp, r.pos.z + r.vel.z / sp);
+  scene.add(r.mesh);
+  G.rockets.push(r);
+  return r;
+}
+
+function removeRocket(r) {
+  const i = G.rockets.indexOf(r);
+  if (i >= 0) G.rockets.splice(i, 1);
+  if (r.mesh) { scene.remove(r.mesh); r.mesh = null; }
+}
+
+function detonateGhostRocket(rid, at) {
+  let target = null;
+  for (const r of G.rockets) if (r.ghost && r.rid === rid) { target = r; break; }
+  if (target) removeRocket(target);
+  fxNadeBoom(at[0], at[1], at[2]);
+}
+
+function explodeRocket(r, x, y, z, directTarget) {
+  removeRocket(r);
+  if (typeof netOnAuthoritativeRocketBoom === 'function') netOnAuthoritativeRocketBoom(r, x, y, z);
+  fxNadeBoom(x, y, z);
+  applyBlast(x, y, z, r.owner, ROCKET.radius, ROCKET.maxDmg, ROCKET.minDmg, ROCKET.selfMul, directTarget);
+}
+
+function stepRockets(dt) {
+  for (let i = G.rockets.length - 1; i >= 0; i--) {
+    const r = G.rockets[i];
+    r.age += dt;
+    const sp = Math.hypot(r.vel.x, r.vel.y, r.vel.z) || 1;
+    const dx = r.vel.x / sp, dy = r.vel.y / sp, dz = r.vel.z / sp;
+    const travel = sp * dt;
+
+    if (r.ghost) {
+      r.pos.x += dx * travel; r.pos.y += dy * travel; r.pos.z += dz * travel;
+      if (r.mesh) r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+      if (r.age >= ROCKET.life + 1.0) removeRocket(r);
+      continue;
+    }
+
+    const hit = hitscan(r.pos.x, r.pos.y, r.pos.z, dx, dy, dz, travel,
+      G.actors, r.owner ? r.owner.id : -1);
+    if (hit) {
+      const direct = hit.kind === 'actor' ? hit.actor : null;
+      if (hit.kind === 'mannequin') {
+        hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
+        hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
+      }
+      explodeRocket(r, hit.px, hit.py, hit.pz, direct);
+      continue;
+    }
+
+    r.pos.x += dx * travel; r.pos.y += dy * travel; r.pos.z += dz * travel;
+    const B = MAP.bounds;
+    const out = r.pos.x < B.minX - 4 || r.pos.x > B.maxX + 4 ||
+                r.pos.z < B.minZ - 4 || r.pos.z > B.maxZ + 4;
+    if (out || r.age >= ROCKET.life) {
+      explodeRocket(r, r.pos.x, Math.max(0.1, r.pos.y), r.pos.z, null);
+      continue;
+    }
+    if (r.mesh) {
+      r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+      r.mesh.lookAt(r.pos.x + dx, r.pos.y + dy, r.pos.z + dz);
+    }
   }
 }
 
@@ -689,6 +819,7 @@ function initInput() {
     if (e.code === 'Digit1') switchWeapon('smg');
     if (e.code === 'Digit2') switchWeapon('shotgun');
     if (e.code === 'Digit3') switchWeapon('rifle');
+    if (e.code === 'Digit4') switchWeapon('bazooka');
     if (e.code === 'Tab') setBoard(true);
     if (e.code === 'Escape') { /* browser exits lock; handled below */ }
   });
@@ -712,7 +843,7 @@ function initInput() {
   addEventListener('contextmenu', e => { if (IN.locked) e.preventDefault(); });
   addEventListener('wheel', e => {
     if (!IN.locked) return;
-    const order = ['smg', 'shotgun', 'rifle'];
+    const order = ['smg', 'shotgun', 'rifle', 'bazooka'];
     const i = order.indexOf(G.player.weapon);
     switchWeapon(order[(i + (e.deltaY > 0 ? 1 : order.length - 1)) % order.length]);
   }, { passive: true });
@@ -1069,6 +1200,7 @@ function simulate(dt) {
     }
   }
   stepGrenades(dt);
+  stepRockets(dt);
 
   // mannequins settle back upright after being shot
   for (const m of WORLD.mannequins) {

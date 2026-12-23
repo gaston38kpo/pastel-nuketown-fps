@@ -400,7 +400,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     <div id="wname">Subfusil de burbujas</div>
     <div id="acount">30<small>/90</small></div>
     <div id="reloading"></div>
-    <div id="wslots"><div class="on">1</div><div>2</div><div>3</div></div>
+    <div id="wslots"><div class="on">1</div><div>2</div><div>3</div><div>4</div></div>
     <div id="nadeRow"><span class="nade-ic">💣</span><span id="nadeCount">2</span><kbd>G</kbd></div>
   </div>
 
@@ -573,7 +573,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     <span><b>WASD</b> Moverse</span><span><b>SHIFT</b> Correr</span><span><b>Espacio</b> Saltar</span><span><b>C</b> Agacharse (mantener) · <b>C C</b> Deslizarse</span>
     <span><b>Ratón</b> Mirar</span><span><b>Clic izq.</b> Disparar</span><span><b>Clic der.</b> Apuntar</span><span><b>R</b> Recargar</span>
     <span><b>G</b> Lanzar granada</span>
-    <span><b>1 2 3</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
+    <span><b>1 2 3 4</b> Cambiar arma</span><span><b>TAB</b> Ver puntajes</span><span><b>ESC</b> Pausa</span>
   </div>
 </div>
 
@@ -2361,7 +2361,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 7;
+  var VERSION = 8;
   var MAX_PLAYERS = 10;
   var MAP_IDS = Object.freeze(['classic', 'grande', 'dust2']);
   var DEFAULT_MAP_ID = 'classic';
@@ -2374,7 +2374,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   var ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var MAX_ROOM_LIST = 50;
   var DEFAULT_BOT_COUNT = 0;
-  var ALLOWED_WEAPONS = Object.freeze(['smg', 'shotgun', 'rifle']);
+  var ALLOWED_WEAPONS = Object.freeze(['smg', 'shotgun', 'rifle', 'bazooka']);
   var MAX_PITCH = 1.45;
 
   function result(ok, value, error) {
@@ -4713,6 +4713,15 @@ const WEAPONS = [
     kick: 0.040, kickRot: 0.075, speed: 0.92,
     col: { body: 0xd4c5f9, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xc9e8ff, tracer: 0xbcd8ff
+  },
+  {
+    id: 'bazooka', name: 'Bazooka de merengue', icon: '🚀',
+    mag: 1, reserve: 8, dmg: 0, headMul: 1, rpm: 75, auto: false,
+    spread: 0.004, spreadMove: 0.012, adsSpread: 0.25, adsFov: 58,
+    pellets: 1, reload: 2.4, range: 140,
+    kick: 0.075, kickRot: 0.13, speed: 0.90, rocket: true,
+    col: { body: 0xffc9a8, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
+    flash: 0xffd9b0, tracer: 0xffc9a8
   }
 ];
 const WBY = {}; WEAPONS.forEach(w => WBY[w.id] = w);
@@ -4783,6 +4792,17 @@ function buildGunMesh(w) {
     B.box([-0.050, 0.010, 0.16], [0.050, 0.086, 0.40], body);              // stock
     B.box([-0.052, 0.086, 0.20], [0.052, 0.100, 0.36], acc);               // cheek pad
     B.box([-0.014, 0.078, -0.60], [0.014, 0.104, -0.57], met);             // bead sight
+  } else if (w.id === 'bazooka') {
+    B.box([-0.075, -0.075, -0.80], [0.075, 0.075, 0.26], body, { top: Cx(c.body, 1.05) }); // launch tube
+    B.box([-0.098, -0.098, -0.94], [0.098, 0.098, -0.80], acc);            // front flare
+    B.box([-0.088, -0.088, 0.26], [0.088, 0.088, 0.35], Cx(c.accent, 0.9)); // rear exhaust
+    B.box([-0.095, -0.024, -0.90], [0.095, 0.024, -0.84], met);            // muzzle band
+    B.box([-0.030, 0.075, -0.35], [0.030, 0.105, -0.05], met);             // sight rail
+    B.box([-0.014, 0.105, -0.34], [0.014, 0.150, -0.30], acc);             // front sight
+    B.box([-0.044, -0.225, -0.16], [0.044, -0.075, -0.03], grip);          // pistol grip
+    B.box([-0.050, -0.150, 0.12], [0.050, -0.070, 0.32], grip);            // shoulder rest
+    B.box([-0.085, -0.056, -0.62], [0.085, 0.056, -0.55], acc);            // barrel stripe
+    B.box([-0.085, 0.020, -0.50], [0.085, 0.050, -0.44], Cx(c.body, 0.9)); // side band
   } else {
     B.box([-0.048, -0.026, -0.40], [0.048, 0.066, 0.20], body, { top: Cx(c.body, 1.05) });
     B.box([-0.022, 0.000, -0.86], [0.022, 0.042, -0.40], met);             // long barrel
@@ -4813,6 +4833,7 @@ function buildGunMesh(w) {
   };
   if (w.id === 'smg')       { hand(0, -0.105, 0.128); hand(0, -0.045, -0.24); }
   else if (w.id === 'shotgun') { hand(0, -0.095, 0.145); hand(0, -0.075, -0.40); }
+  else if (w.id === 'bazooka') { hand(0, -0.160, -0.09); hand(0, -0.115, -0.52); }
   else                      { hand(0, -0.100, 0.155); hand(0, -0.055, -0.20); }
   const hm = H.mesh(); hm.castShadow = false;
   g.add(hm);
@@ -4820,7 +4841,7 @@ function buildGunMesh(w) {
 
   // muzzle marker
   const muz = new THREE.Object3D();
-  muz.position.set(0, 0.02, w.id === 'rifle' ? -0.90 : (w.id === 'shotgun' ? -0.72 : -0.62));
+  muz.position.set(0, 0.02, w.id === 'rifle' ? -0.90 : (w.id === 'shotgun' ? -0.72 : (w.id === 'bazooka' ? -0.96 : -0.62)));
   g.add(muz);
   g.userData.muzzle = muz;
   // magazine part, animated during reload
@@ -4899,7 +4920,8 @@ function vmFire(w, mul) {
   VM.flashT = 0.055;
   vmFlash.visible = true;
   vmFlash.rotation.z = rand(0, TAU);
-  const s = (w.id === 'shotgun' ? rand(0.68, 0.86) : rand(0.38, 0.52)) * VM_SCALE;
+  const s = (w.id === 'bazooka' ? rand(1.0, 1.25)
+    : (w.id === 'shotgun' ? rand(0.68, 0.86) : rand(0.38, 0.52))) * VM_SCALE;
   // colour in the flash, not just a white core — this is what makes the
   // three guns feel like different toys rather than one reskinned box
   vmFlash.children[0].material.color.copy(C(w.flash || 0xfff0c0));
@@ -4942,9 +4964,13 @@ function updateViewmodel(dt, st) {
 
   // base hip pose
   /* Held low-right. pz must clear the gun's own stock (local z up to +0.44
-     before scaling) or the breech pokes through the near plane. */
-  let px = 0.155 * (1 - ads), py = -0.098 + 0.045 * ads, pz = -0.52 + 0.09 * ads;
-  let rxB = -0.015 * (1 - ads), ryB = 0.055 * (1 - ads);   // slight toe-in so we read the gun's side
+     before scaling) or the breech pokes through the near plane. The bazooka
+     is much thicker, so it sits farther back and a little more side-on. */
+  const baz = VM.cur === 'bazooka';
+  let px = (baz ? 0.125 : 0.155) * (1 - ads);
+  let py = -0.098 + (baz ? 0.06 : 0.045) * ads;
+  let pz = -0.52 + 0.09 * ads - (baz ? 0.10 : 0);
+  let rxB = -0.015 * (1 - ads), ryB = (baz ? 0.14 : 0.055) * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;
 
   // swap dip
@@ -5059,6 +5085,61 @@ function makeGrenadeMesh() {
   const fuse = new THREE.Mesh(r.fuse, r.bandMat);
   fuse.position.y = GRENADE.physRadius + 0.045;
   g.add(fuse);
+  return g;
+}
+
+/* =====================================================================
+   BAZOOKA ROCKETS — straight-flying pastel rocket, detonates on impact
+   ===================================================================== */
+const ROCKET = {
+  speed: 38,
+  life: 5.0,
+  radius: 5.2,
+  maxDmg: 115,
+  minDmg: 22,
+  selfMul: 0.55
+};
+
+let _rocketRes = null;
+function rocketResources() {
+  if (_rocketRes) return _rocketRes;
+  _rocketRes = {
+    body: new THREE.CylinderGeometry(0.075, 0.075, 0.50, 10),
+    nose: new THREE.ConeGeometry(0.085, 0.24, 10),
+    fin: new THREE.BoxGeometry(0.02, 0.16, 0.18),
+    flame: new THREE.ConeGeometry(0.065, 0.28, 8),
+    bodyMat: toonMat({ color: 0xffc9a8 }),
+    noseMat: toonMat({ color: 0xa8dcf0 }),
+    finMat: toonMat({ color: 0xfff8f0 }),
+    flameMat: new THREE.MeshBasicMaterial({
+      color: C(0xffd9a8), transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    })
+  };
+  return _rocketRes;
+}
+
+function makeRocketMesh() {
+  const r = rocketResources();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(r.body, r.bodyMat);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const nose = new THREE.Mesh(r.nose, r.noseMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.z = 0.37;
+  g.add(nose);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    const fin = new THREE.Mesh(r.fin, r.finMat);
+    fin.position.set(Math.cos(a) * 0.075, Math.sin(a) * 0.075, -0.22);
+    fin.rotation.z = a;
+    g.add(fin);
+  }
+  const flame = new THREE.Mesh(r.flame, r.flameMat);
+  flame.rotation.x = -Math.PI / 2;
+  flame.position.z = -0.39;
+  g.add(flame);
   return g;
 }
 </script>
@@ -5814,7 +5895,12 @@ const SFX = {
     o.start(t); o.stop(t + dur + 0.02);
   },
   shoot(id, x, y, z) {
-    if (id === 'shotgun') { this.noise(0.30, 780, 0.7, 0.55, x, y, z); this.tone(220, 48, 0.26, 0.30, 'square', x, y, z); }
+    if (id === 'bazooka') {
+      this.noise(0.42, 320, 1.0, 0.55, x, y, z, 'lowpass');
+      this.noise(0.18, 1400, 0.8, 0.24, x, y, z, 'bandpass');
+      this.tone(190, 48, 0.34, 0.32, 'sawtooth', x, y, z);
+    }
+    else if (id === 'shotgun') { this.noise(0.30, 780, 0.7, 0.55, x, y, z); this.tone(220, 48, 0.26, 0.30, 'square', x, y, z); }
     else if (id === 'rifle') { this.noise(0.20, 1500, 1.5, 0.36, x, y, z); this.tone(700, 130, 0.16, 0.20, 'sawtooth', x, y, z); }
     else { this.noise(0.09, 2100, 2.2, 0.26, x, y, z); this.tone(880, 300, 0.07, 0.15, 'square', x, y, z); }
   },
@@ -5859,7 +5945,8 @@ const G = {
   time: 0, started: false, over: false, paused: false,
   winner: null, frozen: false, hintT: 0,
   fixedAcc: 0, tick: 0,
-  nades: [], nadeSeq: 0
+  nades: [], nadeSeq: 0,
+  rockets: [], rocketSeq: 0
 };
 
 /* =====================================================================
@@ -5989,11 +6076,13 @@ function respawnActor(a, instant) {
    ===================================================================== */
 function setupMatch() {
   clearGrenades();
+  clearRockets();
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
   G.time = 0; G.tick = 0; G.over = false; G.winner = null;
   G.nadeSeq = 0;
+  G.rocketSeq = 0;
 
   const localInfo = typeof netLocalPlayerInfo === 'function'
     ? netLocalPlayerInfo()
@@ -6013,7 +6102,7 @@ function setupMatch() {
   G.actors.push(player);
 
   const skills = ['easy', 'normal', 'normal', 'hard', 'normal', 'hard', 'easy', 'normal'];
-  const guns   = ['smg', 'shotgun', 'smg', 'rifle', 'smg', 'shotgun', 'rifle', 'smg'];
+  const guns   = ['smg', 'shotgun', 'smg', 'rifle', 'smg', 'bazooka', 'rifle', 'shotgun'];
   const remoteRoster = typeof netAuthorityRoster === 'function' ? netAuthorityRoster() : [];
   for (let i = 0; i < remoteRoster.length; i++) {
     const member = remoteRoster[i];
@@ -6148,32 +6237,36 @@ function fireWeapon(a) {
   }
 
   const shotLines = [];
-  for (let p = 0; p < w.pellets; p++) {
-    const yaw = a.aimYaw + rand(-spread, spread) * (p ? 1.6 : 0.35);
-    const pit = a.aimPitch + rand(-spread, spread) * (p ? 1.6 : 0.35);
-    const cp = Math.cos(pit);
-    const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
-    const hit = hitscan(ex, ey, ez, dx, dy, dz, w.range, G.actors, a.id);
-    const endX = hit ? hit.px : ex + dx * w.range;
-    const endY = hit ? hit.py : ey + dy * w.range;
-    const endZ = hit ? hit.pz : ez + dz * w.range;
-    shotLines.push([mx, my, mz, endX, endY, endZ]);
+  if (w.rocket) {
+    if (!visualOnly) spawnRocket(a, spread);
+  } else {
+    for (let p = 0; p < w.pellets; p++) {
+      const yaw = a.aimYaw + rand(-spread, spread) * (p ? 1.6 : 0.35);
+      const pit = a.aimPitch + rand(-spread, spread) * (p ? 1.6 : 0.35);
+      const cp = Math.cos(pit);
+      const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
+      const hit = hitscan(ex, ey, ez, dx, dy, dz, w.range, G.actors, a.id);
+      const endX = hit ? hit.px : ex + dx * w.range;
+      const endY = hit ? hit.py : ey + dy * w.range;
+      const endZ = hit ? hit.pz : ez + dz * w.range;
+      shotLines.push([mx, my, mz, endX, endY, endZ]);
 
-    if (p === 0 || w.pellets <= 3 || p % 3 === 0)
-      fxTracer(mx, my, mz, endX, endY, endZ, C(a.isPlayer ? (w.tracer || 0xfff0c0) : a.colors.trim));
+      if (p === 0 || w.pellets <= 3 || p % 3 === 0)
+        fxTracer(mx, my, mz, endX, endY, endZ, C(a.isPlayer ? (w.tracer || 0xfff0c0) : a.colors.trim));
 
-    if (!hit) continue;
-    if (hit.kind === 'actor') {
-      const dmg = w.dmg * (hit.head ? w.headMul : 1);
-      if (!visualOnly) applyDamage(hit.actor, dmg, a, hit.head, endX, endY, endZ);
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
-    } else if (hit.kind === 'mannequin') {
-      hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
-      hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
-      SFX.tone(520, 300, 0.12, 0.14, 'triangle', endX, endY, endZ);
-    } else {
-      fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+      if (!hit) continue;
+      if (hit.kind === 'actor') {
+        const dmg = w.dmg * (hit.head ? w.headMul : 1);
+        if (!visualOnly) applyDamage(hit.actor, dmg, a, hit.head, endX, endY, endZ);
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
+      } else if (hit.kind === 'mannequin') {
+        hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
+        hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+        SFX.tone(520, 300, 0.12, 0.14, 'triangle', endX, endY, endZ);
+      } else {
+        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
+      }
     }
   }
 
@@ -6181,11 +6274,11 @@ function fireWeapon(a) {
     const recoilMul = a.ads ? ADS_RECOIL_MUL : 1;
     vmFire(w, recoilMul);
     SFX.shoot(w.id);
-    fxShake(w.id === 'shotgun' ? 0.34 : (w.id === 'rifle' ? 0.24 : 0.09));
+    fxShake(w.id === 'bazooka' ? 0.42 : (w.id === 'shotgun' ? 0.34 : (w.id === 'rifle' ? 0.24 : 0.09)));
     // view kick
     G.player.pitch = clamp(G.player.pitch + w.kickRot * recoilMul * rand(0.7, 1.15), -1.45, 1.45);
     G.player.yaw += rand(-1, 1) * w.kickRot * 0.35 * recoilMul;
-    setCrosshairPunch((w.id === 'shotgun' ? 14 : 7) * recoilMul);
+    setCrosshairPunch((w.id === 'bazooka' ? 18 : (w.id === 'shotgun' ? 14 : 7)) * recoilMul);
   } else {
     SFX.shoot(w.id, a.pos.x, a.pos.y + 1.3, a.pos.z);
   }
@@ -6369,21 +6462,144 @@ function detonateGhostGrenade(nid, at) {
   fxNadeBoom(at[0], at[1], at[2]);
 }
 
+function applyBlast(x, y, z, owner, radius, maxDmg, minDmg, selfMul, directTarget) {
+  for (const a of G.actors.slice()) {
+    if (!a.alive) continue;
+    const cy = a.pos.y + 0.9;
+    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
+    if (d > radius) continue;
+    const direct = a === directTarget;
+    if (!direct && d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
+    const k = direct ? 1 : 1 - d / radius;
+    let dmg = minDmg + (maxDmg - minDmg) * k;
+    if (a === owner) dmg *= selfMul;
+    applyDamage(a, Math.max(1, Math.round(dmg)), owner, false, a.pos.x, cy, a.pos.z);
+  }
+}
+
 function explodeGrenade(n) {
   removeGrenade(n);
   const x = n.pos.x, y = Math.max(0.1, n.pos.y), z = n.pos.z;
   if (typeof netOnAuthoritativeNadeBoom === 'function') netOnAuthoritativeNadeBoom(n);
   fxNadeBoom(x, y, z);
-  for (const a of G.actors.slice()) {
-    if (!a.alive) continue;
-    const cy = a.pos.y + 0.9;
-    const d = Math.hypot(a.pos.x - x, cy - y, a.pos.z - z);
-    if (d > GRENADE.radius) continue;
-    if (d > 0.85 && !canSee(x, y + 0.15, z, a.pos.x, cy, a.pos.z)) continue;
-    const k = 1 - d / GRENADE.radius;
-    let dmg = GRENADE.minDmg + (GRENADE.maxDmg - GRENADE.minDmg) * k;
-    if (a === n.owner) dmg *= GRENADE.selfMul;
-    applyDamage(a, Math.max(1, Math.round(dmg)), n.owner, false, a.pos.x, cy, a.pos.z);
+  applyBlast(x, y, z, n.owner, GRENADE.radius, GRENADE.maxDmg, GRENADE.minDmg, GRENADE.selfMul, null);
+}
+
+/* =====================================================================
+   BAZOOKA ROCKETS
+   The authority simulates a straight-flying rocket and explodes it on
+   the first hit; guests replay spawn/boom events as visual-only ghosts.
+   ===================================================================== */
+function clearRockets() {
+  for (const r of G.rockets) if (r.mesh) scene.remove(r.mesh);
+  G.rockets.length = 0;
+}
+
+function spawnRocket(a, spread) {
+  const s = spread || 0;
+  const yaw = a.aimYaw + rand(-s, s);
+  const pit = clamp(a.aimPitch + rand(-s, s), -1.5, 1.5);
+  const cp = Math.cos(pit);
+  const dx = Math.sin(yaw) * cp, dy = Math.sin(pit), dz = Math.cos(yaw) * cp;
+  const ex = a.pos.x, ey = actorEye(a) - 0.08, ez = a.pos.z;
+  let ox = ex + dx * 0.6, oy = ey + dy * 0.6, oz = ez + dz * 0.6;
+  const wall = raycastMap(ex, ey + 0.08, ez, dx, dy, dz, 0.7);
+  if (wall) {
+    const t = Math.max(0.12, wall.dist - 0.12);
+    ox = ex + dx * t; oy = ey + dy * t; oz = ez + dz * t;
+  }
+  oy = Math.max(0.12, oy);
+  const r = {
+    rid: ++G.rocketSeq,
+    owner: a,
+    pos: { x: ox, y: oy, z: oz },
+    vel: { x: dx * ROCKET.speed, y: dy * ROCKET.speed, z: dz * ROCKET.speed },
+    age: 0, ghost: false, mesh: makeRocketMesh()
+  };
+  r.mesh.position.set(ox, oy, oz);
+  r.mesh.lookAt(ox + dx, oy + dy, oz + dz);
+  scene.add(r.mesh);
+  G.rockets.push(r);
+  if (typeof netOnAuthoritativeRocket === 'function') netOnAuthoritativeRocket(r);
+  return r;
+}
+
+function spawnGhostRocket(rid, at, vel) {
+  if (!Array.isArray(at) || !Array.isArray(vel)) return null;
+  for (const old of G.rockets) if (old.ghost && old.rid === rid) return old;
+  const r = {
+    rid: rid, owner: null,
+    pos: { x: at[0], y: at[1], z: at[2] },
+    vel: { x: vel[0], y: vel[1], z: vel[2] },
+    age: 0, ghost: true, mesh: makeRocketMesh()
+  };
+  const sp = Math.hypot(r.vel.x, r.vel.y, r.vel.z) || 1;
+  r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+  r.mesh.lookAt(r.pos.x + r.vel.x / sp, r.pos.y + r.vel.y / sp, r.pos.z + r.vel.z / sp);
+  scene.add(r.mesh);
+  G.rockets.push(r);
+  return r;
+}
+
+function removeRocket(r) {
+  const i = G.rockets.indexOf(r);
+  if (i >= 0) G.rockets.splice(i, 1);
+  if (r.mesh) { scene.remove(r.mesh); r.mesh = null; }
+}
+
+function detonateGhostRocket(rid, at) {
+  let target = null;
+  for (const r of G.rockets) if (r.ghost && r.rid === rid) { target = r; break; }
+  if (target) removeRocket(target);
+  fxNadeBoom(at[0], at[1], at[2]);
+}
+
+function explodeRocket(r, x, y, z, directTarget) {
+  removeRocket(r);
+  if (typeof netOnAuthoritativeRocketBoom === 'function') netOnAuthoritativeRocketBoom(r, x, y, z);
+  fxNadeBoom(x, y, z);
+  applyBlast(x, y, z, r.owner, ROCKET.radius, ROCKET.maxDmg, ROCKET.minDmg, ROCKET.selfMul, directTarget);
+}
+
+function stepRockets(dt) {
+  for (let i = G.rockets.length - 1; i >= 0; i--) {
+    const r = G.rockets[i];
+    r.age += dt;
+    const sp = Math.hypot(r.vel.x, r.vel.y, r.vel.z) || 1;
+    const dx = r.vel.x / sp, dy = r.vel.y / sp, dz = r.vel.z / sp;
+    const travel = sp * dt;
+
+    if (r.ghost) {
+      r.pos.x += dx * travel; r.pos.y += dy * travel; r.pos.z += dz * travel;
+      if (r.mesh) r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+      if (r.age >= ROCKET.life + 1.0) removeRocket(r);
+      continue;
+    }
+
+    const hit = hitscan(r.pos.x, r.pos.y, r.pos.z, dx, dy, dz, travel,
+      G.actors, r.owner ? r.owner.id : -1);
+    if (hit) {
+      const direct = hit.kind === 'actor' ? hit.actor : null;
+      if (hit.kind === 'mannequin') {
+        hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
+        hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
+      }
+      explodeRocket(r, hit.px, hit.py, hit.pz, direct);
+      continue;
+    }
+
+    r.pos.x += dx * travel; r.pos.y += dy * travel; r.pos.z += dz * travel;
+    const B = MAP.bounds;
+    const out = r.pos.x < B.minX - 4 || r.pos.x > B.maxX + 4 ||
+                r.pos.z < B.minZ - 4 || r.pos.z > B.maxZ + 4;
+    if (out || r.age >= ROCKET.life) {
+      explodeRocket(r, r.pos.x, Math.max(0.1, r.pos.y), r.pos.z, null);
+      continue;
+    }
+    if (r.mesh) {
+      r.mesh.position.set(r.pos.x, r.pos.y, r.pos.z);
+      r.mesh.lookAt(r.pos.x + dx, r.pos.y + dy, r.pos.z + dz);
+    }
   }
 }
 
@@ -6527,6 +6743,7 @@ function initInput() {
     if (e.code === 'Digit1') switchWeapon('smg');
     if (e.code === 'Digit2') switchWeapon('shotgun');
     if (e.code === 'Digit3') switchWeapon('rifle');
+    if (e.code === 'Digit4') switchWeapon('bazooka');
     if (e.code === 'Tab') setBoard(true);
     if (e.code === 'Escape') { /* browser exits lock; handled below */ }
   });
@@ -6550,7 +6767,7 @@ function initInput() {
   addEventListener('contextmenu', e => { if (IN.locked) e.preventDefault(); });
   addEventListener('wheel', e => {
     if (!IN.locked) return;
-    const order = ['smg', 'shotgun', 'rifle'];
+    const order = ['smg', 'shotgun', 'rifle', 'bazooka'];
     const i = order.indexOf(G.player.weapon);
     switchWeapon(order[(i + (e.deltaY > 0 ? 1 : order.length - 1)) % order.length]);
   }, { passive: true });
@@ -6907,6 +7124,7 @@ function simulate(dt) {
     }
   }
   stepGrenades(dt);
+  stepRockets(dt);
 
   // mannequins settle back upright after being shot
   for (const m of WORLD.mannequins) {
@@ -8180,6 +8398,19 @@ function netOnAuthoritativeNadeBoom(n) {
     at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)]
   });
 }
+function netOnAuthoritativeRocket(r) {
+  netSendEvent('rocket', {
+    from: netActorId(r.owner), rid: r.rid,
+    at: [netRound(r.pos.x), netRound(r.pos.y), netRound(r.pos.z)],
+    vel: [netRound(r.vel.x), netRound(r.vel.y), netRound(r.vel.z)]
+  });
+}
+function netOnAuthoritativeRocketBoom(r, x, y, z) {
+  netSendEvent('rocket-boom', {
+    rid: r.rid,
+    at: [netRound(x), netRound(y), netRound(z)]
+  });
+}
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
   netSendEvent('match-over', { winner: netActorId(winner) });
@@ -8244,6 +8475,16 @@ function netValidEvent(e) {
   }
   if (e.kind === 'boom') {
     return Number.isSafeInteger(e.nid) && e.nid >= 1 && e.nid <= 1000000000 &&
+      netEventPoint(e.at);
+  }
+  if (e.kind === 'rocket') {
+    return netKnownActor(e.from) && Number.isSafeInteger(e.rid) &&
+      e.rid >= 1 && e.rid <= 1000000000 && netEventPoint(e.at) &&
+      Array.isArray(e.vel) && e.vel.length === 3 &&
+      e.vel.every(component => netFiniteIn(component, -80, 80));
+  }
+  if (e.kind === 'rocket-boom') {
+    return Number.isSafeInteger(e.rid) && e.rid >= 1 && e.rid <= 1000000000 &&
       netEventPoint(e.at);
   }
   return e.kind === 'match-over' && netKnownActor(e.winner);
@@ -8315,6 +8556,10 @@ function netApplyEvent(e) {
     else SFX.nadeThrow(e.at[0], e.at[1], e.at[2]);
   } else if (e.kind === 'boom') {
     detonateGhostGrenade(e.nid, e.at);
+  } else if (e.kind === 'rocket') {
+    spawnGhostRocket(e.rid, e.at, e.vel);
+  } else if (e.kind === 'rocket-boom') {
+    detonateGhostRocket(e.rid, e.at);
   } else if (e.kind === 'match-over') {
     netShowRemoteMatchOver(e.winner);
   }
@@ -8570,7 +8815,7 @@ function updateHUD() {
   elAmmo.classList.toggle('empty', p.ammo === 0);
   elReload.textContent = p.reloadT > 0 ? 'Recargando' : (p.ammo === 0 ? 'Pulsa R para recargar' : '');
 
-  const order = ['smg', 'shotgun', 'rifle'];
+  const order = ['smg', 'shotgun', 'rifle', 'bazooka'];
   for (let i = 0; i < elSlots.length; i++) elSlots[i].classList.toggle('on', order[i] === p.weapon);
 
   const nades = p.nades === undefined ? GRENADE.carry : p.nades;
@@ -8595,7 +8840,7 @@ function updateCrosshair(dt) {
   const w = p ? WBY[p.weapon] : WEAPONS[0];
   const ads = !!(p && p.ads);
   const scoped = sniperScoped(p);
-  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : 0) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
+  const base = (7 + spd * 1.5 + (w.id === 'shotgun' ? 9 : (w.id === 'bazooka' ? 12 : 0)) + (p && !p.onGround ? 6 : 0)) * (ads ? 0.3 : 1);
   crossPunch = Math.max(0, crossPunch - dt * 60);
   crossSpread = damp(crossSpread, base + crossPunch * (ads ? 0.3 : 1), 16, dt);
   if (elScope) elScope.classList.toggle('on', scoped);

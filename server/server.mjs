@@ -130,15 +130,14 @@ export function createRelayServer(options = {}) {
   }
 
   /* The room browser only ever advertises rooms you could actually walk into
-     right now: opted in to listing, still between rounds, and with a seat
-     free. A room that fails any of those is simply absent rather than shown
-     and then refused on click. */
+     right now: opted in to listing and with a seat free. Rooms whose match
+     is already running stay listed because late joiners may still enter. */
   function listedRooms() {
     const out = [];
 
     for (const room of rooms.values()) {
       if (out.length >= maxListedRooms) break;
-      if (!room.listed || room.started || !room.host) continue;
+      if (!room.listed || !room.host) continue;
       if (room.members.size >= Protocol.MAX_PLAYERS) continue;
 
       out.push({
@@ -363,6 +362,7 @@ export function createRelayServer(options = {}) {
       id: peer.id,
       role: peer.role,
       round: peer.room.round,
+      started: peer.room.started,
       members: memberList(peer.room),
       config: publicRoomConfig(peer.room)
     });
@@ -444,10 +444,6 @@ export function createRelayServer(options = {}) {
     if (room.password &&
         (!password.ok || !passwordsMatch(room.password, password.value))) {
       sendError(peer, 'wrong-password', 'The room password is incorrect.');
-      return;
-    }
-    if (room.started) {
-      sendError(peer, 'match-started', 'That match has already started.');
       return;
     }
     if (room.members.size >= Protocol.MAX_PLAYERS) {

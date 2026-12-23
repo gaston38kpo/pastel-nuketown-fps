@@ -31,6 +31,15 @@ const WEAPONS = [
     kick: 0.040, kickRot: 0.075, speed: 0.92,
     col: { body: 0xd4c5f9, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
     flash: 0xc9e8ff, tracer: 0xbcd8ff
+  },
+  {
+    id: 'bazooka', name: 'Bazooka de merengue', icon: '🚀',
+    mag: 1, reserve: 8, dmg: 0, headMul: 1, rpm: 75, auto: false,
+    spread: 0.004, spreadMove: 0.012, adsSpread: 0.25, adsFov: 58,
+    pellets: 1, reload: 2.4, range: 140,
+    kick: 0.075, kickRot: 0.13, speed: 0.90, rocket: true,
+    col: { body: 0xffc9a8, accent: 0xa8dcf0, metal: 0xe9e2f2, grip: 0x6b5f80 },
+    flash: 0xffd9b0, tracer: 0xffc9a8
   }
 ];
 const WBY = {}; WEAPONS.forEach(w => WBY[w.id] = w);
@@ -101,6 +110,17 @@ function buildGunMesh(w) {
     B.box([-0.050, 0.010, 0.16], [0.050, 0.086, 0.40], body);              // stock
     B.box([-0.052, 0.086, 0.20], [0.052, 0.100, 0.36], acc);               // cheek pad
     B.box([-0.014, 0.078, -0.60], [0.014, 0.104, -0.57], met);             // bead sight
+  } else if (w.id === 'bazooka') {
+    B.box([-0.075, -0.075, -0.80], [0.075, 0.075, 0.26], body, { top: Cx(c.body, 1.05) }); // launch tube
+    B.box([-0.098, -0.098, -0.94], [0.098, 0.098, -0.80], acc);            // front flare
+    B.box([-0.088, -0.088, 0.26], [0.088, 0.088, 0.35], Cx(c.accent, 0.9)); // rear exhaust
+    B.box([-0.095, -0.024, -0.90], [0.095, 0.024, -0.84], met);            // muzzle band
+    B.box([-0.030, 0.075, -0.35], [0.030, 0.105, -0.05], met);             // sight rail
+    B.box([-0.014, 0.105, -0.34], [0.014, 0.150, -0.30], acc);             // front sight
+    B.box([-0.044, -0.225, -0.16], [0.044, -0.075, -0.03], grip);          // pistol grip
+    B.box([-0.050, -0.150, 0.12], [0.050, -0.070, 0.32], grip);            // shoulder rest
+    B.box([-0.085, -0.056, -0.62], [0.085, 0.056, -0.55], acc);            // barrel stripe
+    B.box([-0.085, 0.020, -0.50], [0.085, 0.050, -0.44], Cx(c.body, 0.9)); // side band
   } else {
     B.box([-0.048, -0.026, -0.40], [0.048, 0.066, 0.20], body, { top: Cx(c.body, 1.05) });
     B.box([-0.022, 0.000, -0.86], [0.022, 0.042, -0.40], met);             // long barrel
@@ -131,6 +151,7 @@ function buildGunMesh(w) {
   };
   if (w.id === 'smg')       { hand(0, -0.105, 0.128); hand(0, -0.045, -0.24); }
   else if (w.id === 'shotgun') { hand(0, -0.095, 0.145); hand(0, -0.075, -0.40); }
+  else if (w.id === 'bazooka') { hand(0, -0.160, -0.09); hand(0, -0.115, -0.52); }
   else                      { hand(0, -0.100, 0.155); hand(0, -0.055, -0.20); }
   const hm = H.mesh(); hm.castShadow = false;
   g.add(hm);
@@ -138,7 +159,7 @@ function buildGunMesh(w) {
 
   // muzzle marker
   const muz = new THREE.Object3D();
-  muz.position.set(0, 0.02, w.id === 'rifle' ? -0.90 : (w.id === 'shotgun' ? -0.72 : -0.62));
+  muz.position.set(0, 0.02, w.id === 'rifle' ? -0.90 : (w.id === 'shotgun' ? -0.72 : (w.id === 'bazooka' ? -0.96 : -0.62)));
   g.add(muz);
   g.userData.muzzle = muz;
   // magazine part, animated during reload
@@ -217,7 +238,8 @@ function vmFire(w, mul) {
   VM.flashT = 0.055;
   vmFlash.visible = true;
   vmFlash.rotation.z = rand(0, TAU);
-  const s = (w.id === 'shotgun' ? rand(0.68, 0.86) : rand(0.38, 0.52)) * VM_SCALE;
+  const s = (w.id === 'bazooka' ? rand(1.0, 1.25)
+    : (w.id === 'shotgun' ? rand(0.68, 0.86) : rand(0.38, 0.52))) * VM_SCALE;
   // colour in the flash, not just a white core — this is what makes the
   // three guns feel like different toys rather than one reskinned box
   vmFlash.children[0].material.color.copy(C(w.flash || 0xfff0c0));
@@ -260,9 +282,13 @@ function updateViewmodel(dt, st) {
 
   // base hip pose
   /* Held low-right. pz must clear the gun's own stock (local z up to +0.44
-     before scaling) or the breech pokes through the near plane. */
-  let px = 0.155 * (1 - ads), py = -0.098 + 0.045 * ads, pz = -0.52 + 0.09 * ads;
-  let rxB = -0.015 * (1 - ads), ryB = 0.055 * (1 - ads);   // slight toe-in so we read the gun's side
+     before scaling) or the breech pokes through the near plane. The bazooka
+     is much thicker, so it sits farther back and a little more side-on. */
+  const baz = VM.cur === 'bazooka';
+  let px = (baz ? 0.125 : 0.155) * (1 - ads);
+  let py = -0.098 + (baz ? 0.06 : 0.045) * ads;
+  let pz = -0.52 + 0.09 * ads - (baz ? 0.10 : 0);
+  let rxB = -0.015 * (1 - ads), ryB = (baz ? 0.14 : 0.055) * (1 - ads);   // slight toe-in so we read the gun's side
   let rx = rxB, ry = ryB, rz = 0;
 
   // swap dip
@@ -377,5 +403,60 @@ function makeGrenadeMesh() {
   const fuse = new THREE.Mesh(r.fuse, r.bandMat);
   fuse.position.y = GRENADE.physRadius + 0.045;
   g.add(fuse);
+  return g;
+}
+
+/* =====================================================================
+   BAZOOKA ROCKETS — straight-flying pastel rocket, detonates on impact
+   ===================================================================== */
+const ROCKET = {
+  speed: 38,
+  life: 5.0,
+  radius: 5.2,
+  maxDmg: 115,
+  minDmg: 22,
+  selfMul: 0.55
+};
+
+let _rocketRes = null;
+function rocketResources() {
+  if (_rocketRes) return _rocketRes;
+  _rocketRes = {
+    body: new THREE.CylinderGeometry(0.075, 0.075, 0.50, 10),
+    nose: new THREE.ConeGeometry(0.085, 0.24, 10),
+    fin: new THREE.BoxGeometry(0.02, 0.16, 0.18),
+    flame: new THREE.ConeGeometry(0.065, 0.28, 8),
+    bodyMat: toonMat({ color: 0xffc9a8 }),
+    noseMat: toonMat({ color: 0xa8dcf0 }),
+    finMat: toonMat({ color: 0xfff8f0 }),
+    flameMat: new THREE.MeshBasicMaterial({
+      color: C(0xffd9a8), transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    })
+  };
+  return _rocketRes;
+}
+
+function makeRocketMesh() {
+  const r = rocketResources();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(r.body, r.bodyMat);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const nose = new THREE.Mesh(r.nose, r.noseMat);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.z = 0.37;
+  g.add(nose);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    const fin = new THREE.Mesh(r.fin, r.finMat);
+    fin.position.set(Math.cos(a) * 0.075, Math.sin(a) * 0.075, -0.22);
+    fin.rotation.z = a;
+    g.add(fin);
+  }
+  const flame = new THREE.Mesh(r.flame, r.flameMat);
+  flame.rotation.x = -Math.PI / 2;
+  flame.position.z = -0.39;
+  g.add(flame);
   return g;
 }

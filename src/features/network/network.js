@@ -639,6 +639,7 @@ function netHandleWire(raw) {
     if (NET.phase !== 'connecting' || typeof msg.id !== 'string' || !msg.id ||
         msg.id.length > 80 || room.length !== 6 ||
         (msg.role !== 'host' && msg.role !== 'guest') || !members || !config ||
+        typeof msg.started !== 'boolean' ||
         !members.some(member => member.id === msg.id && member.role === msg.role)) {
       if (NET.socket) try { NET.socket.close(1008, 'invalid room handshake'); } catch (e) {}
       return;
@@ -673,6 +674,14 @@ function netHandleWire(raw) {
        already played a round leaves NET.round behind otherwise, and every
        subsequent `start` looks like it skipped ahead and gets ignored. */
     NET.round = Number.isSafeInteger(msg.round) && msg.round >= 0 ? msg.round : 0;
+    /* Joining a room whose match is already running drops straight into the
+       round: the handshake carries the current round, and the next snapshot
+       spawns the player and every other combatant. */
+    if (msg.started && netIsGuest()) {
+      netBeginMatch();
+      netStatus('Te uniste a una partida en curso.');
+      return;
+    }
     netShowLobby();
     netStatus(netIsHost() ? 'Sala creada. Comparte el código para iniciar la partida.'
       : 'Te uniste a la sala. Esperando a que el anfitrión inicie la partida.');
@@ -685,7 +694,8 @@ function netHandleWire(raw) {
     NET.members = members;
     NET.config = config;
     netRenderMembers();
-    if (netIsHost() && NET.phase === 'playing') netPruneDepartedPlayers();
+    if (netIsHost() && NET.phase === 'playing' &&
+        netSyncRemotePlayers()) netAfterSimulation(0, true);
     return;
   }
   if (msg.t === 'config') {
@@ -884,12 +894,33 @@ function netEndSession(message) {
   netStatus('');
 }
 
-function netPruneDepartedPlayers() {
+function netSyncRemotePlayers() {
   const live = new Set(NET.members.map(m => m.id));
+  let changed = false;
   for (const a of G.actors.slice()) {
-    if (a.controller === 'remote' && !live.has(a.netId)) detachActor(a);
+    if (a.controller === 'remote' && !live.has(a.netId)) {
+      detachActor(a);
+      changed = true;
+    }
+  }
+  for (let i = 0; i < NET.members.length; i++) {
+    const m = NET.members[i];
+    if (m.id === NET.id || G.actors.some(a => a.netId === m.id)) continue;
+    const h = makeActor({
+      name: m.name,
+      netId: m.id,
+      isHuman: true,
+      controller: 'remote',
+      colors: netColorForIndex(i),
+      weapon: 'smg'
+    });
+    attachCharacter(h);
+    G.actors.push(h);
+    respawnActor(h, true);
+    changed = true;
   }
   refreshBoard();
+  return changed;
 }
 
 function netActorId(a) {
@@ -1121,11 +1152,10 @@ function netApplySnapshot(msg) {
     seen.add(state.netId);
   }
   if (!seen.has(NET.id)) return;
-  if (NET.actorManifest) {
-    for (const id of seen) if (!NET.actorManifest.has(id)) return;
-  } else {
-    NET.actorManifest = new Set(seen);
-  }
+  /* Actors can join mid-round, so the manifest grows with every snapshot;
+     events may only reference actors already seen in one. */
+  if (!NET.actorManifest) NET.actorManifest = new Set();
+  for (const id of seen) NET.actorManifest.add(id);
   if (msg.over &&
       (typeof msg.winner !== 'string' || !NET.actorManifest.has(msg.winner))) return;
 
@@ -1225,6 +1255,19 @@ function netOnAuthoritativeNadeBoom(n) {
     at: [netRound(n.pos.x), netRound(n.pos.y), netRound(n.pos.z)]
   });
 }
+function netOnAuthoritativeRocket(r) {
+  netSendEvent('rocket', {
+    from: netActorId(r.owner), rid: r.rid,
+    at: [netRound(r.pos.x), netRound(r.pos.y), netRound(r.pos.z)],
+    vel: [netRound(r.vel.x), netRound(r.vel.y), netRound(r.vel.z)]
+  });
+}
+function netOnAuthoritativeRocketBoom(r, x, y, z) {
+  netSendEvent('rocket-boom', {
+    rid: r.rid,
+    at: [netRound(x), netRound(y), netRound(z)]
+  });
+}
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
   netSendEvent('match-over', { winner: netActorId(winner) });
@@ -1289,6 +1332,16 @@ function netValidEvent(e) {
   }
   if (e.kind === 'boom') {
     return Number.isSafeInteger(e.nid) && e.nid >= 1 && e.nid <= 1000000000 &&
+      netEventPoint(e.at);
+  }
+  if (e.kind === 'rocket') {
+    return netKnownActor(e.from) && Number.isSafeInteger(e.rid) &&
+      e.rid >= 1 && e.rid <= 1000000000 && netEventPoint(e.at) &&
+      Array.isArray(e.vel) && e.vel.length === 3 &&
+      e.vel.every(component => netFiniteIn(component, -80, 80));
+  }
+  if (e.kind === 'rocket-boom') {
+    return Number.isSafeInteger(e.rid) && e.rid >= 1 && e.rid <= 1000000000 &&
       netEventPoint(e.at);
   }
   return e.kind === 'match-over' && netKnownActor(e.winner);
@@ -1360,6 +1413,10 @@ function netApplyEvent(e) {
     else SFX.nadeThrow(e.at[0], e.at[1], e.at[2]);
   } else if (e.kind === 'boom') {
     detonateGhostGrenade(e.nid, e.at);
+  } else if (e.kind === 'rocket') {
+    spawnGhostRocket(e.rid, e.at, e.vel);
+  } else if (e.kind === 'rocket-boom') {
+    detonateGhostRocket(e.rid, e.at);
   } else if (e.kind === 'match-over') {
     netShowRemoteMatchOver(e.winner);
   }

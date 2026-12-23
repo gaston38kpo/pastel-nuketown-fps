@@ -415,7 +415,12 @@ const SFX = {
     o.start(t); o.stop(t + dur + 0.02);
   },
   shoot(id, x, y, z) {
-    if (id === 'shotgun') { this.noise(0.30, 780, 0.7, 0.55, x, y, z); this.tone(220, 48, 0.26, 0.30, 'square', x, y, z); }
+    if (id === 'bazooka') {
+      this.noise(0.42, 320, 1.0, 0.55, x, y, z, 'lowpass');
+      this.noise(0.18, 1400, 0.8, 0.24, x, y, z, 'bandpass');
+      this.tone(190, 48, 0.34, 0.32, 'sawtooth', x, y, z);
+    }
+    else if (id === 'shotgun') { this.noise(0.30, 780, 0.7, 0.55, x, y, z); this.tone(220, 48, 0.26, 0.30, 'square', x, y, z); }
     else if (id === 'rifle') { this.noise(0.20, 1500, 1.5, 0.36, x, y, z); this.tone(700, 130, 0.16, 0.20, 'sawtooth', x, y, z); }
     else { this.noise(0.09, 2100, 2.2, 0.26, x, y, z); this.tone(880, 300, 0.07, 0.15, 'square', x, y, z); }
   },

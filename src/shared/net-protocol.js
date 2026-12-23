@@ -14,7 +14,7 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 7;
+  var VERSION = 8;
   var MAX_PLAYERS = 10;
   var MAP_IDS = Object.freeze(['classic', 'grande', 'dust2']);
   var DEFAULT_MAP_ID = 'classic';
@@ -27,7 +27,7 @@
   var ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var MAX_ROOM_LIST = 50;
   var DEFAULT_BOT_COUNT = 0;
-  var ALLOWED_WEAPONS = Object.freeze(['smg', 'shotgun', 'rifle']);
+  var ALLOWED_WEAPONS = Object.freeze(['smg', 'shotgun', 'rifle', 'bazooka']);
   var MAX_PITCH = 1.45;
 
   function result(ok, value, error) {
