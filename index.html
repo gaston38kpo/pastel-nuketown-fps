@@ -3737,7 +3737,7 @@ function updateMotes(t) {
   p.needsUpdate = true; c.needsUpdate = true;
 }
 </script>
-<script>/* ===== src/30-physics.js ===== */
+<script>/* ===== src/features/physics/physics.js ===== */
 /* =====================================================================
    PASTEL ITO — physics: cylinder-vs-AABB movement + hitscan
    The map is only ~110 boxes, so brute force with an early reject beats
@@ -3995,7 +3995,7 @@ function pickSpawn(actors, selfId) {
   return bestPt;
 }
 </script>
-<script>/* ===== src/40-weapons.js ===== */
+<script>/* ===== src/features/weapons/weapons.js ===== */
 /* =====================================================================
    PASTEL ITO — weapons & the first-person viewmodel
    The viewmodel lives in its own scene/camera pair rendered after a
