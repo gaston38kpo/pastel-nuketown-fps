@@ -1,6 +1,6 @@
 {
-  "head": "src/00-head.html",
-  "body": "src/01-body.html",
+  "head": "src/entry/00-head.html",
+  "body": "src/entry/01-body.html",
   "scripts": [
     "src/shared/mapspec.js",
     "src/shared/bots.js",

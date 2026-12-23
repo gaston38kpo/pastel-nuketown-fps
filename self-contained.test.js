@@ -20,13 +20,16 @@ test('multiplayer stays on the current application origin', async () => {
 
 test('the application bundles browser assets instead of loading third-party hosts', async () => {
   const [head, build, wrapper, packageJson] = await Promise.all([
-    read('src/00-head.html'),
+    read('src/entry/00-head.html'),
     read('scripts/build.mjs'),
     read('build.sh'),
     read('package.json')
   ]);
 
-  assert.doesNotMatch(head, /https?:\/\//);
+  // The inline SVG favicon carries the w3.org XML namespace inside a data URI;
+  // it is not a network request, so only external hosts count here.
+  const headWithoutDataUris = head.replace(/data:image\/svg\+xml[^"]*/g, '');
+  assert.doesNotMatch(headWithoutDataUris, /https?:\/\//);
   assert.doesNotMatch(build, /https?:\/\//);
   assert.match(build, /node_modules\/three\/build\/three\.min\.js/);
   assert.match(wrapper, /scripts\/build\.mjs/);
@@ -52,7 +55,7 @@ test('the same server exposes health, room discovery and websocket upgrade route
 
 test('menus keep unique controls and never put room passwords in invite links', async () => {
   const [body, main, network] = await Promise.all([
-    read('src/01-body.html'),
+    read('src/entry/01-body.html'),
     read('src/90-main.js'),
     read('src/75-network.js')
   ]);
@@ -75,7 +78,7 @@ test('menus keep unique controls and never put room passwords in invite links', 
 
 test('room creation settings open only after choosing create room', async () => {
   const [body, network] = await Promise.all([
-    read('src/01-body.html'),
+    read('src/entry/01-body.html'),
     read('src/75-network.js')
   ]);
 
