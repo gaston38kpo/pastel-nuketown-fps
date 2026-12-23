@@ -7,7 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 async function loadSettings(overrides = {}) {
-  const source = await readFile(path.join(__dirname, 'src/82-settings.js'), 'utf8');
+  const source = await readFile(path.join(__dirname, 'src/features/settings/settings.js'), 'utf8');
   const store = new Map();
   const context = {
     clamp: (value, min, max) => Math.max(min, Math.min(max, value)),
@@ -23,7 +23,7 @@ async function loadSettings(overrides = {}) {
   vm.runInContext(
     source + '\n;globalThis.__settings = { GAME_SETTINGS, GRAPHICS_PROFILES, GAME_SETTINGS_KEY, loadGameSettings, saveGameSettings, settingsGraphicsQuality, resolveGraphicsProfile, graphicsResolution };',
     context,
-    { filename: 'src/82-settings.js' }
+    { filename: 'src/features/settings/settings.js' }
   );
   return { api: context.__settings, store };
 }
