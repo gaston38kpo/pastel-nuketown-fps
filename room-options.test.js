@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const Protocol = require('./net-protocol.js');
+const Protocol = require('./src/shared/net-protocol.js');
 
 test('room names and passwords are normalized with strict length limits', () => {
   assert.equal(Protocol.cleanRoomName('  <Pastel>   Sala  '), 'Pastel Sala');

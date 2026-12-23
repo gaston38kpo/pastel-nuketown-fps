@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const AI = require('./bots.js');
-const MAP = require('./mapspec.js');
+const AI = require('./src/shared/bots.js');
+const MAP = require('./src/shared/mapspec.js');
 
 const nav = AI.buildNav(MAP);
 

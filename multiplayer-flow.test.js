@@ -5,7 +5,7 @@ const { once } = require('node:events');
 const test = require('node:test');
 const WebSocket = require('ws');
 
-const Protocol = require('./net-protocol.js');
+const Protocol = require('./src/shared/net-protocol.js');
 
 async function startServer(t, options = {}) {
   const { createRelayServer } = await import('./server.mjs');

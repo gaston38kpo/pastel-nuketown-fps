@@ -19,7 +19,7 @@ test('development server restarts when protocol code changes', async () => {
 
 test('served pages use only the latest protocol bundle', async () => {
   const [protocol, bundle, server, network] = await Promise.all([
-    read('net-protocol.js'),
+    read('src/shared/net-protocol.js'),
     read('index.html'),
     read('server.mjs'),
     read('src/75-network.js')

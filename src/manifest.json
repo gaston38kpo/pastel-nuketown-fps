@@ -2,9 +2,9 @@
   "head": "src/00-head.html",
   "body": "src/01-body.html",
   "scripts": [
-    "mapspec.js",
-    "bots.js",
-    "net-protocol.js",
+    "src/shared/mapspec.js",
+    "src/shared/bots.js",
+    "src/shared/net-protocol.js",
     "src/10-core.js",
     "src/20-world.js",
     "src/30-physics.js",
