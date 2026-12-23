@@ -14,10 +14,11 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 6;
+  var VERSION = 7;
   var MAX_PLAYERS = 10;
-  var MAP_IDS = Object.freeze(['classic', 'grande']);
+  var MAP_IDS = Object.freeze(['classic', 'grande', 'dust2']);
   var DEFAULT_MAP_ID = 'classic';
+  var TEST_USER_NAME = 'usertesting';
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
   var MAX_ROOM_NAME_LENGTH = 32;
@@ -35,6 +36,11 @@
       value: value,
       error: error
     };
+  }
+
+  function isTestUserName(value) {
+    return typeof value === 'string' &&
+      value.trim().toLowerCase() === TEST_USER_NAME;
   }
 
   function sanitizeMapId(value) {
@@ -408,6 +414,7 @@
     MAX_PLAYERS: MAX_PLAYERS,
     MAP_IDS: MAP_IDS,
     DEFAULT_MAP_ID: DEFAULT_MAP_ID,
+    TEST_USER_NAME: TEST_USER_NAME,
     MAX_MESSAGE_BYTES: MAX_MESSAGE_BYTES,
     MAX_PLAYER_NAME_LENGTH: MAX_PLAYER_NAME_LENGTH,
     MAX_ROOM_NAME_LENGTH: MAX_ROOM_NAME_LENGTH,
@@ -422,6 +429,7 @@
     cleanPlayerName: cleanPlayerName,
     cleanRoomName: cleanRoomName,
     cleanRoomPassword: cleanRoomPassword,
+    isTestUserName: isTestUserName,
     sanitizeMapId: sanitizeMapId,
     sanitizeRoomPassword: sanitizeRoomPassword,
     sanitizeBotCount: sanitizeBotCount,

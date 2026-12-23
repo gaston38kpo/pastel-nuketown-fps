@@ -1,6 +1,6 @@
 # Pastel Ito — Browser Multiplayer FPS Game
 
-Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled two-house arena with host-authoritative multiplayer over WebSockets. Play solo against AI bots or create a room for up to 10 players. No downloads, no plugins, no accounts — open the page and play.
+Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely in the browser. Built with Three.js and vanilla JavaScript, it features a pastel-styled two-house arena with host-authoritative multiplayer over WebSockets. Create a room for up to 10 players, or enter the reserved `usertesting` name to play solo against configurable bots. No downloads, no plugins, no accounts — open the page and play.
 
 ![Pastel Ito title screen showing the pastel-coloured arena map with houses, a bus, and a truck](shots/title.png)
 
@@ -10,7 +10,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 - **Graphics quality presets** — choose Automática, Alta, Media or Baja in the game settings; Baja cuts particle counts, disables dynamic shadows, hides most clouds, and lowers the render resolution for low-spec PCs
 - **Multiplayer rooms** — host-authoritative relay server supports up to 10 players per room with client-side interpolation and prediction
 - **Named private rooms** — create a custom room name, optionally protect it with a password, and share a six-character invite code
-- **Human-first matches** — multiplayer rooms default to zero bots; the host can choose 0–3 bots before each round
+- **Human-first matches** — multiplayer rooms default to zero bots; only the `usertesting` host can choose 0–3 bots before each round
 - **Self-contained hosting** — the page, room browser, WebSocket relay, renderer, music, and game resources all run from the same deployment
 - **AI bots** — three difficulty levels (easy, normal, hard) with navigation mesh pathfinding, burst-fire combat, and retreat behaviour
 - **Three weapons** — BUBBLEGUN (full-auto SMG), MARSHMALLOW (9-pellet shotgun), LOLLIPOP (semi-auto rifle with 2.2x headshot multiplier)
@@ -51,13 +51,13 @@ The WebSocket relay accepts any origin by default. Players on your local network
 
 ### Maps
 
-The original two-house **Ito clásico** arena is the default. Use the title-screen **Mapa** selector to switch to **Avenida grande**, a 120 × 80 m town (four times the classic area) with four two-storey houses around a central crossroads, a long avenue, expanded yards with cover crates and 20 mirrored spawn points. Solo matches use the selected map, and the direct `?map=grande` link still works.
+The original two-house **Ito clásico** arena is the default. Use the title-screen **Mapa** selector to switch to **Avenida grande**, a 120 × 80 m town (four times the classic area) with four two-storey houses around a central crossroads, a long avenue, expanded yards with cover crates and 20 mirrored spawn points, to **de_dust2**, a 100 × 100 m pastel take on Counter-Strike's two-site desert map with the classic lanes and callouts: Base T, Medio, Puerta medio, Base CT, Sitio A, Sitio B, Puerta B, Rampa CT, Fondo/Larga, Fosa, Oscuro, Oscuro bajo and Baranda/Casita, or to the **Mapa de pruebas**, a small flat arena with a clear shooting lane, known-size obstacle blocks and a stepped deck. The testing map is local-only and its bots are immobile target dummies. Solo matches use the selected map, and the direct `?map=grande`, `?map=dust2` and `?map=test` links still work.
 
 Online rooms keep the host's chosen map. It is shown in the create-room panel, lobby, public room list and invite links. If a guest loads a different map, the game reloads the room's map and reopens the join panel before they join; room passwords are never stored for that redirect.
 
-### Testing map
+### Testing map and usertesting mode
 
-Type `usertesting` as the player name on the title screen to reveal a hidden **Modo pruebas** panel. It switches to a small, flat testing arena (`?map=test`) with a clear shooting lane, known-size obstacle blocks and a stepped deck. Bots can be placed as immobile target dummies (default) or as normal AI bots, and you can choose 0–10 bots before entering. The testing map is local-only; the panel button switches back to the default classic map.
+The **Mapa de pruebas** is part of the map list for everyone and works only in local matches; its bots never move. Type `usertesting` as the player name (case-insensitive) to reveal a **Modo pruebas** panel where you can choose 0–10 bots and whether they are immobile target dummies or normal AI bots. Those settings apply to solo matches on any map, including the testing map. Only `usertesting` can start a local **Partida con bots** or create/configure multiplayer rooms with bots; other players can create and join human-only rooms, and cannot launch local bot matches (including the testing map).
 
 ## Controls
 
@@ -104,7 +104,7 @@ src/
   core/
     core.js         math utilities, constants
   shared/           dual-runtime modules (browser + Node server)
-    mapspec.js      map geometry contract (town lots, layout, solids, platforms, stairs, spawns)
+    mapspec.js      map geometry contract (classic/grande town lots, dust2 cell-grid arena, solids, platforms, stairs, spawns)
     bots.js         navigation mesh and bot AI (easy / normal / hard)
     net-protocol.js wire format, message validation, protocol constants
     bots.sim.js     headless bot simulation harness
@@ -150,7 +150,7 @@ No. Pastel Ito runs entirely in the browser. Open the page, click the canvas, an
 Up to 10 players per room. The server enforces this limit in the protocol (`MAX_PLAYERS = 10`).
 
 **Can I play without other people?**
-Yes. Solo mode fills the arena with 8 AI bots across three difficulty levels. Bots use A* pathfinding on a navigation mesh and exhibit patrol, hunt, engage, reposition, and retreat behaviours.
+Yes, if you enter the `usertesting` player name. Solo mode fills the selected map with bots (8 by default, configurable from 0–10 in the Modo pruebas panel) across three difficulty levels. Bots use A* pathfinding on a navigation mesh and exhibit patrol, hunt, engage, reposition, and retreat behaviours; `usertesting` can also freeze them as target dummies.
 
 **What browsers are supported?**
 Any modern evergreen browser: Chrome, Firefox, Edge, and Safari. The game uses Pointer Lock, WebGL (via Three.js), and WebSockets.

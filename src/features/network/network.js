@@ -48,6 +48,7 @@ function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSoc
 function netMapLabel(id) {
   if (id === 'classic') return 'Ito clásico';
   if (id === 'grande') return 'Avenida grande';
+  if (id === 'dust2') return 'de_dust2';
   if (id === 'test') return 'Mapa de pruebas';
   return id;
 }
@@ -117,6 +118,7 @@ function netRoomsURL() {
 
 
 function netRoomsPanelOpen() {
+  if (TEST_MODE) return false;
   const title = document.getElementById('title');
   const menu = document.getElementById('menu');
   return !!title && !title.classList.contains('off') &&
@@ -190,6 +192,7 @@ function netRenderRooms(rooms, message) {
 }
 
 function netRefreshRooms(manual) {
+  if (TEST_MODE) return;
   if (NET.roomsBusy || typeof fetch !== 'function') return;
   if (!manual && !netRoomsPanelOpen()) return;
 
@@ -300,8 +303,9 @@ function netErrorText(code) {
     'wrong-password': 'Contraseña de sala incorrecta.',
     'wrong-map': 'La sala usa otro mapa. Recargando el mapa correcto…',
     'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
+    'bots-restricted': 'Solo usertesting puede crear o configurar salas con bots.',
     'config-locked': 'No puedes cambiar la configuración durante la partida.',
-    'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
+    'not-enough-players': 'Se necesitan al menos dos participantes; invita a otro jugador.'
   };
   return messages[code] || 'Ocurrió un error en el servicio multijugador. Inténtalo más tarde.';
 }
@@ -364,10 +368,12 @@ function netRenderRoomConfig() {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
     for (const option of bots.options) option.disabled = Number(option.value) > maxBots;
     bots.value = String(Math.min(NET.config.bots, maxBots));
-    bots.disabled = !netIsHost() || NET.phase !== 'lobby';
+    bots.disabled = !netIsHost() || NET.phase !== 'lobby' || !TEST_USER;
   }
   const hint = document.getElementById('lobbyBotHint');
-  if (hint) hint.textContent = netIsHost() ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo el anfitrión puede ajustarlo';
+  if (hint) hint.textContent = netIsHost()
+    ? (TEST_USER ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo usertesting puede configurar bots')
+    : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
   if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
 }
@@ -418,8 +424,9 @@ function netShowMainMenu(message) {
   if (host) host.disabled = false;
   if (join) join.disabled = false;
   const note = document.getElementById('menuNote');
-  if (note) note.textContent = message ||
-    'Elige un modo o únete rápido desde la lista de salas públicas.';
+  if (note) note.textContent = message || (TEST_MODE
+    ? 'El mapa de pruebas es solo para partidas locales de usertesting.'
+    : 'Elige un modo o únete rápido desde la lista de salas públicas.');
   netRefreshRooms(true);
 }
 
@@ -512,7 +519,7 @@ function netConnect(kind, requestedRoom) {
   const createOptions = kind === 'create' ? NETP.sanitizeRoomOptions({
     name: document.getElementById('createRoomName').value,
     password: document.getElementById('createRoomPassword').value,
-    bots: Number(document.getElementById('createBotCount').value),
+    bots: isTestUserName(name) ? Number(document.getElementById('createBotCount').value) : 0,
     listed: !!document.getElementById('roomPublic').checked,
     map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
   }) : null;
@@ -773,7 +780,7 @@ function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
   if (NET.members.length + NET.config.bots < 2) {
-    netStatus('Se necesitan al menos dos participantes; invita a un jugador o agrega bots.', 'error');
+    netStatus('Se necesitan al menos dos participantes; invita a otro jugador.', 'error');
     return;
   }
   NET.starting = true;
@@ -1358,44 +1365,61 @@ function netApplyEvent(e) {
   }
 }
 
-/* Hidden testing tools: shown only while the player name is "usertesting"
-   (case-insensitive). Switching maps reloads with ?map=test so physics,
-   bot nav and the rendered world all boot from the same map spec. */
-const TEST_NAME = 'usertesting';
+/* Testing tools: shown only while the player name is "usertesting"
+   (case-insensitive). The bot settings apply to solo matches on any map;
+   the selected map itself is chosen from the normal map list. */
 function initTestTools() {
   const name = document.getElementById('playerName');
   const tools = document.getElementById('testTools');
   if (!name || !tools) return;
   const staticBox = document.getElementById('testStaticBots');
   const countSel = document.getElementById('testCount');
-  const toggle = document.getElementById('testMapToggle');
+  const createBots = document.getElementById('createBotCount');
+  const play = document.getElementById('play');
   if (staticBox) staticBox.checked = TEST_CFG.staticBots;
   if (countSel) countSel.value = String(TEST_CFG.botCount);
-  if (toggle) toggle.textContent = TEST_MODE ? 'Volver al mapa normal' : 'Entrar al mapa de pruebas';
-  tools.dataset.mode = TEST_MODE ? 'test' : 'normal';
 
-  const sync = () => {
-    tools.hidden = name.value.trim().toLowerCase() !== TEST_NAME;
+  const saveName = () => {
+    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
   };
-  name.addEventListener('input', sync);
-  name.addEventListener('change', sync);
+  const saveParams = () => {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('testBots', TEST_CFG.staticBots ? 'static' : 'active');
+      url.searchParams.set('testCount', String(TEST_CFG.botCount));
+      history.replaceState(null, '', url.toString());
+    } catch (e) {}
+  };
+  const sync = () => {
+    const active = isTestUserName(name.value);
+    TEST_USER = active;
+    tools.hidden = !active;
+    if (play) play.classList.toggle('bot-match-locked', !active);
+    if (createBots) {
+      const field = createBots.closest('.room-field');
+      if (field) field.hidden = !active;
+      if (!active) createBots.value = '0';
+    }
+    if (netIsMultiplayer()) netRenderRoomConfig();
+    if (TEST_MODE) {
+      const note = document.getElementById('menuNote');
+      if (note) note.textContent = active
+        ? 'Mapa de pruebas: bots configurables desde el modo pruebas.'
+        : 'El mapa de pruebas es solo para partidas locales de usertesting.';
+    }
+  };
+  name.addEventListener('input', () => { sync(); saveName(); });
+  name.addEventListener('change', () => { sync(); saveName(); });
   sync();
 
-  if (toggle) toggle.addEventListener('click', () => {
-    SFX.ui();
-    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
-    const url = new URL(location.href);
-    if (TEST_MODE) {
-      url.searchParams.delete('map');
-      url.searchParams.delete('testBots');
-      url.searchParams.delete('testCount');
-    } else {
-      url.search = '';
-      url.searchParams.set('map', 'test');
-      url.searchParams.set('testBots', staticBox && staticBox.checked ? 'static' : 'active');
-      url.searchParams.set('testCount', countSel ? countSel.value : '8');
-    }
-    location.href = url.toString();
+  if (staticBox) staticBox.addEventListener('change', () => {
+    TEST_CFG.staticBots = !!staticBox.checked;
+    saveParams();
+  });
+  if (countSel) countSel.addEventListener('change', () => {
+    TEST_CFG.botCount = parseTestBotCount(countSel.value);
+    countSel.value = String(TEST_CFG.botCount);
+    saveParams();
   });
 }
 
@@ -1409,24 +1433,28 @@ function initNetworkUI() {
   }
   const mapSelect = document.getElementById('mapSelect');
   if (mapSelect) {
-    mapSelect.value = MAP.id === 'test' ? 'classic' : MAP.id;
-    if (TEST_MODE) {
-      const mapLabel = mapSelect.closest('label');
-      if (mapLabel) mapLabel.hidden = true;
-      mapSelect.disabled = true;
-    }
+    mapSelect.value = MAP.id;
     mapSelect.addEventListener('change', () => {
-      const selected = NETP.sanitizeMapId(mapSelect.value);
-      if (!selected.ok) return;
+      const value = mapSelect.value;
+      if (value !== 'test') {
+        const selected = NETP.sanitizeMapId(value);
+        if (!selected.ok) return;
+      }
       const url = new URL(location.href);
       url.searchParams.delete('room');
       url.searchParams.delete('autostart');
-      url.searchParams.delete('testBots');
-      url.searchParams.delete('testCount');
-      if (selected.value === 'classic') url.searchParams.delete('map');
-      else url.searchParams.set('map', selected.value);
+      if (!TEST_USER) {
+        url.searchParams.delete('testBots');
+        url.searchParams.delete('testCount');
+      }
+      if (value === 'classic') url.searchParams.delete('map');
+      else url.searchParams.set('map', value);
       location.href = url.toString();
     });
+  }
+  if (TEST_MODE) {
+    const menu = document.getElementById('menu');
+    if (menu) menu.classList.add('local-only-map');
   }
   const createRoomMap = document.getElementById('createRoomMap');
   if (createRoomMap) createRoomMap.textContent = MAP.name || netMapLabel(MAP.id);
@@ -1536,7 +1564,7 @@ function initNetworkUI() {
   document.getElementById('copyRoom').addEventListener('click', async () => {
     const u = new URL(location.href);
     u.searchParams.set('room', NET.room);
-    if (NET.config.map === 'grande') u.searchParams.set('map', 'grande');
+    if (NET.config.map && NET.config.map !== 'classic') u.searchParams.set('map', NET.config.map);
     else u.searchParams.delete('map');
     u.searchParams.delete('autostart');
     try {

@@ -194,13 +194,13 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .menu-btn.quit-btn{font-size:16px;padding:14px 24px 16px;background:linear-gradient(180deg,#ffe4e8,#ffb7c5)}
 .test-tools{width:min(330px,100%);padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
 .test-tools-head{text-align:center;font-family:var(--disp);font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--ink-soft)}
-.test-tools[data-mode="test"] .test-tools-head::after{content:" · activo";color:#b8406a}
 .test-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
   font-family:var(--disp);font-size:13px;font-weight:800;color:var(--ink)}
 .test-row input[type="checkbox"]{width:38px;height:20px;accent-color:#d4638f;cursor:pointer}
 .test-row select{padding:5px 8px;border:2px solid var(--ink);border-radius:9px;background:#fff8f0;
   font-family:var(--disp);font-size:13px;font-weight:800;color:var(--ink);cursor:pointer}
-.test-tools .menu-btn{font-size:14px;padding:10px 18px 12px;box-shadow:0 4px 0 var(--ink)}
+#menu:not(.pause) #play.bot-match-locked{display:none}
+#menu.local-only-map .menu-row,#menu.local-only-map .rooms{display:none}
 #overLobby,#overQuit{margin-top:12px;background:linear-gradient(180deg,#fff2f4,#ffd3dc)}
 .menu-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 0 var(--ink),0 16px 30px rgba(74,63,92,.3)}
 .menu-btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
@@ -430,6 +430,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       <select id="mapSelect">
         <option value="classic">Ito clásico (2 casas)</option>
         <option value="grande">Avenida grande (4 casas, 10 jugadores)</option>
+        <option value="dust2">de_dust2 (2 sitios, 10 jugadores)</option>
+        <option value="test">Mapa de pruebas (bots inmóviles)</option>
       </select>
     </label>
     <div class="menu-actions">
@@ -462,7 +464,6 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
           <option value="10">10</option>
         </select>
       </label>
-      <button class="menu-btn alt" id="testMapToggle">Entrar al mapa de pruebas</button>
     </div>
     <div class="rooms setup-only">
       <div class="rooms-head">
@@ -616,6 +617,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
      Default map "classic": x in [-30, 30], z in [-20, 20], two houses.
      Large map "grande" (?map=grande): x in [-60, 60], z in [-40, 40],
      four houses around a central crossroads.
+     Dust2 map "dust2" (?map=dust2): x in [-50, 50], z in [-50, 50],
+     a flat two-site arena following de_dust2's lanes and dimensions.
      y = 0 ground, 3.3 = upper floor, 6.6 = roof top
 
    DATA
@@ -629,9 +632,10 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
    ===================================================================== */
 (function (root, factory) {
   const maps = factory();
-  /* `?map=grande` loads the large town, `?map=test` the hidden testing
-     arena. The original classic town is the default. The map is chosen once
-     at parse time because this file loads before the engine. */
+  /* `?map=grande` loads the large town, `?map=dust2` the de_dust2 arena
+     and `?map=test` the hidden testing arena. The original classic town is
+     the default. The map is chosen once at parse time because this file
+     loads before the engine. */
   let requested = null;
   try {
     requested = typeof location !== 'undefined' &&
@@ -641,12 +645,17 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     const exported = maps.classic;
     Object.defineProperty(exported, 'testMap', { value: maps.test, enumerable: false });
     Object.defineProperty(exported, 'largeMap', { value: maps.grande, enumerable: false });
+    Object.defineProperty(exported, 'dust2Map', { value: maps.dust2, enumerable: false });
     module.exports = exported;
   }
   if (root) {
     root.PASTEL_ITO_MAP = requested === 'test' ? maps.test
-      : (requested === 'grande' ? maps.grande : maps.classic);
-    root.PASTEL_ITO_MAPS = { main: maps.classic, classic: maps.classic, grande: maps.grande, test: maps.test };
+      : (requested === 'grande' ? maps.grande
+      : (requested === 'dust2' ? maps.dust2 : maps.classic));
+    root.PASTEL_ITO_MAPS = {
+      main: maps.classic, classic: maps.classic, grande: maps.grande,
+      dust2: maps.dust2, test: maps.test
+    };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -937,6 +946,179 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   }
 
   /* =====================================================================
+     DUST2 MAP — a 100x100 m pastel take on de_dust2. Playable floors are
+     painted on a 2 m cell grid and the wall mass is merged into the
+     complement, so every lane, site and doorway below is the single source
+     of truth for collision, bot navigation and the renderer.
+     Routes (north = -Z):
+       T spawn -> Previa de oscuro -> Oscuro -> B site
+       Oscuro <-> Oscuro bajo <-> Medio
+       T spawn -> Medio -> Puerta medio -> Medio CT -> Base CT
+       Base CT <-> Puerta B <-> B site, Base CT <-> Rampa CT <-> A site
+       T spawn -> Previa de fondo -> Fondo/Larga -> A site
+       Fondo/Larga <-> Fosa <-> A site, Fondo/Larga <-> Casita/Baranda <-> Medio
+       Casita/Baranda <-> Subida A <-> A site
+     ===================================================================== */
+  function buildDust2Map() {
+    const N = 50;
+    const CS = 2;
+    const bounds = { minX: -50, maxX: 50, minZ: -50, maxZ: 50 };
+    const walk = new Uint8Array(N * N);
+    const rooms = [];
+
+    function carve(id, name, ix0, iz0, ix1, iz1, kind) {
+      for (let iz = iz0; iz < iz1; iz++)
+        for (let ix = ix0; ix < ix1; ix++) walk[iz * N + ix] = 1;
+      rooms.push({
+        id: id, name: name, kind: kind,
+        min: [-50 + ix0 * CS, -50 + iz0 * CS],
+        max: [-50 + ix1 * CS, -50 + iz1 * CS]
+      });
+    }
+
+    // --- T side (south) ---
+    carve('tspawn', 'Base T', 19, 41, 31, 48, 'spawn');
+    carve('previa_oscuro', 'Previa de oscuro', 3, 42, 19, 46, 'road');
+    carve('previa_fondo', 'Previa de fondo', 31, 42, 44, 47, 'road');
+    carve('mid', 'Medio', 23, 21, 27, 41, 'road');
+    // --- west: tunnels + B ---
+    carve('oscuro', 'Oscuro', 5, 13, 10, 42, 'tunnel');
+    carve('oscuro_bajo', 'Oscuro bajo', 10, 27, 23, 30, 'tunnel');
+    carve('b_site', 'Sitio B', 3, 2, 18, 13, 'site');
+    // --- centre/north: CT ---
+    carve('b_doors', 'Puerta B', 18, 5, 21, 9, 'indoor');
+    carve('ct_spawn', 'Base CT', 21, 3, 31, 10, 'spawn');
+    carve('ct_mid', 'Medio CT', 23, 10, 27, 20, 'road');
+    carve('mid_doors', 'Puerta medio', 24, 20, 26, 21, 'indoor');
+    carve('ct_ramp', 'Rampa CT', 31, 5, 35, 9, 'road');
+    // --- east: A + long + catwalk ---
+    carve('a_site', 'Sitio A', 35, 2, 47, 15, 'site');
+    carve('long', 'Fondo / Larga', 40, 15, 44, 42, 'road');
+    carve('pit', 'Fosa', 44, 15, 48, 22, 'road');
+    carve('catwalk', 'Baranda / Casita', 27, 23, 40, 26, 'road');
+    carve('catwalk_a', 'Subida A', 35, 15, 39, 23, 'road');
+
+    /* ---- wall mass = every cell not carved above, merged greedily ---- */
+    const solids = [];
+    const used = new Uint8Array(N * N);
+    const WALL_H = 4.6, TALL_H = 6.4;
+    for (let iz = 0; iz < N; iz++) {
+      for (let ix = 0; ix < N; ix++) {
+        const i = iz * N + ix;
+        if (walk[i] || used[i]) continue;
+        let w = 1;
+        while (ix + w < N && !walk[iz * N + ix + w] && !used[iz * N + ix + w]) w++;
+        let h = 1;
+        grow: while (iz + h < N) {
+          for (let k = ix; k < ix + w; k++) {
+            const j = (iz + h) * N + k;
+            if (walk[j] || used[j]) break grow;
+          }
+          h++;
+        }
+        for (let zz = iz; zz < iz + h; zz++)
+          for (let xx = ix; xx < ix + w; xx++) used[zz * N + xx] = 1;
+        const x0 = -50 + ix * CS, x1 = -50 + (ix + w) * CS;
+        const z0 = -50 + iz * CS, z1 = -50 + (iz + h) * CS;
+        const thick = Math.min(x1 - x0, z1 - z0);
+        // thick masses read as taller sandstone buildings, thin strips as walls
+        solids.push({
+          min: [x0, 0, z0],
+          max: [x1, thick >= 4 ? TALL_H : WALL_H, z1],
+          mat: 'sandstone'
+        });
+      }
+    }
+
+    const box = (x0, y0, z0, x1, y1, z1, mat) =>
+      solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat: mat });
+
+    /* ---- overhead: covered tunnels, doorways and the casita roof ---- */
+    box(-40, 3.0, -24, -30, 4.6, 34, 'dustroof');       // Oscuro
+    box(-30, 3.0, 4, -4, 4.6, 10, 'dustroof');          // Oscuro bajo
+    box(-14, 3.0, -40, -8, 4.6, -32, 'dustroof');       // Puerta B
+    box(-4, 3.0, -10, 4, 4.6, -8, 'dustroof');          // Puerta medio
+    box(30, 3.0, 34, 38, 4.6, 36, 'dustroof');          // Puerta de largo
+    box(22, 3.0, -4, 30, 4.6, 2, 'dustroof');           // Casita / caverna
+
+    /* ---- door posts ---- */
+    box(-11.6, 0, -36.8, -10.4, 3.0, -35.2, 'doorpost'); // Puerta B centre post
+    box(33.2, 0, 34, 34.8, 3.0, 36, 'doorpost');         // long doors centre post
+    box(22, 0, -4, 22.6, 3.0, -3.2, 'doorpost');         // casita arch posts
+    box(22, 0, 1.2, 22.6, 3.0, 2, 'doorpost');
+
+    /* ---- crates & cover (each hugs a wall so no nav pockets open up) ---- */
+    box(27, 0, -41, 31, 1.7, -37, 'crate');             // A site
+    box(34, 0, -43, 37, 1.4, -40, 'crate');
+    box(24, 0, -28, 26.4, 1.3, -25.6, 'crate');
+    box(41, 0, -46, 44, 2.2, -42, 'crate');
+    box(-36, 0, -43, -31, 1.7, -39, 'crate');           // B site
+    box(-27, 0, -32, -24, 1.4, -29, 'crate');
+    box(1.2, 0, 10, 3.6, 1.3, 12.4, 'crate');           // xbox de medio
+    box(14, 0, -4, 16, 1.4, -2, 'crate');               // baranda
+    box(35.4, 0, -16, 38, 1.5, -13.6, 'crateblue');     // caja azul (largo)
+    box(30, 0, 8, 32.2, 1.3, 10.2, 'crate');
+    box(35.8, 0, -4, 38, 1.4, -1.8, 'crate');
+    box(43.5, 0, -13, 46, 1.5, -10, 'crate');           // fosa
+    box(-40, 0, 16, -37.6, 1.3, 18.4, 'crate');         // oscuro
+    box(-32.4, 0, -6, -30, 1.4, -3.6, 'crate');
+    box(-17, 0, 8, -15, 1.4, 10, 'crate');              // oscuro bajo
+    box(2, 0, -44, 5.2, 1.4, -41.6, 'car');             // coche de medio (base CT)
+    box(-12, 0, 43.6, -9, 1.4, 46, 'crate');            // base T
+    box(9, 0, 43.6, 12, 1.4, 46, 'crate');
+    box(-44, 0, 34, -41.6, 1.3, 36.4, 'crate');         // previa de oscuro
+    box(35.6, 0, 41.6, 38, 1.4, 44, 'crate');           // previa de fondo
+
+    const spawns = [
+      // Base T — facing north (-Z)
+      { x: -9.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.08 },
+      { x: -5, y: 0, z: 35.5, yaw: -Math.PI / 2 - 0.06 },
+      { x: -0.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.05 },
+      { x: 4.5, y: 0, z: 35.5, yaw: -Math.PI / 2 - 0.05 },
+      { x: 9.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.04 },
+      { x: -5, y: 0, z: 43, yaw: -Math.PI / 2 - 0.1 },
+      { x: 0, y: 0, z: 43, yaw: -Math.PI / 2 + 0.06 },
+      { x: 4.5, y: 0, z: 43, yaw: -Math.PI / 2 },
+      // Base CT — facing south (+Z)
+      { x: -6, y: 0, z: -41.5, yaw: Math.PI / 2 + 0.06 },
+      { x: -1.5, y: 0, z: -41.5, yaw: Math.PI / 2 - 0.05 },
+      { x: 7.5, y: 0, z: -41.5, yaw: Math.PI / 2 + 0.04 },
+      { x: 10, y: 0, z: -41.5, yaw: Math.PI / 2 - 0.08 },
+      { x: -6, y: 0, z: -33.5, yaw: Math.PI / 2 + 0.05 },
+      { x: -1.5, y: 0, z: -33.5, yaw: Math.PI / 2 - 0.04 },
+      { x: 3, y: 0, z: -33.5, yaw: Math.PI / 2 },
+      { x: 8.5, y: 0, z: -33.5, yaw: Math.PI / 2 + 0.07 }
+    ];
+
+    const layout = {
+      rooms: rooms,
+      zones: [
+        { id: 'A', min: [25, -43], max: [40, -25], color: 0xffbba6, ink: 0xff8e76 },
+        { id: 'B', min: [-36, -42], max: [-22, -27], color: 0xaad9f2, ink: 0x76b4dc }
+      ],
+      pools: [{ min: [-43, -45], max: [-37, -39] }],
+      tower: { x: 0, z: -84, h: 30 },
+      petals: [[-9.5, 0, 0xffc9dc], [10, 0, 0xc9e8ff]],
+      mannequins: []
+    };
+
+    return {
+      id: 'dust2',
+      name: 'de_dust2',
+      solids: solids,
+      platforms: [],
+      links: [],
+      spawns: spawns,
+      bounds: bounds,
+      levels: [0],
+      consts: { W: W, H0: H0, SLAB: SLAB, F1: F1, H1: H1, ROOF: ROOF },
+      lots: [],
+      layout: layout,
+      actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
+    };
+  }
+
+  /* =====================================================================
      TEST MAP — a small, flat, predictable arena for the hidden testing
      tools (?map=test). Open shooting lane, a few known-size obstacle
      boxes, a stepped deck at the back, and eight dummy pads facing the
@@ -991,6 +1173,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 
   return {
     grande: buildGrandeMap(),
+    dust2: buildDust2Map(),
     classic: buildClassicMap(),
     test: buildTestMap()
   };
@@ -2098,10 +2281,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 6;
+  var VERSION = 7;
   var MAX_PLAYERS = 10;
-  var MAP_IDS = Object.freeze(['classic', 'grande']);
+  var MAP_IDS = Object.freeze(['classic', 'grande', 'dust2']);
   var DEFAULT_MAP_ID = 'classic';
+  var TEST_USER_NAME = 'usertesting';
   var MAX_MESSAGE_BYTES = 64 * 1024;
   var MAX_PLAYER_NAME_LENGTH = 20;
   var MAX_ROOM_NAME_LENGTH = 32;
@@ -2119,6 +2303,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
       value: value,
       error: error
     };
+  }
+
+  function isTestUserName(value) {
+    return typeof value === 'string' &&
+      value.trim().toLowerCase() === TEST_USER_NAME;
   }
 
   function sanitizeMapId(value) {
@@ -2492,6 +2681,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     MAX_PLAYERS: MAX_PLAYERS,
     MAP_IDS: MAP_IDS,
     DEFAULT_MAP_ID: DEFAULT_MAP_ID,
+    TEST_USER_NAME: TEST_USER_NAME,
     MAX_MESSAGE_BYTES: MAX_MESSAGE_BYTES,
     MAX_PLAYER_NAME_LENGTH: MAX_PLAYER_NAME_LENGTH,
     MAX_ROOM_NAME_LENGTH: MAX_ROOM_NAME_LENGTH,
@@ -2506,6 +2696,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
     cleanPlayerName: cleanPlayerName,
     cleanRoomName: cleanRoomName,
     cleanRoomPassword: cleanRoomPassword,
+    isTestUserName: isTestUserName,
     sanitizeMapId: sanitizeMapId,
     sanitizeRoomPassword: sanitizeRoomPassword,
     sanitizeBotCount: sanitizeBotCount,
@@ -2535,19 +2726,26 @@ const AI  = globalThis.PASTEL_ITO_AI;
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');
 
-/* Hidden testing tools: ?map=test loads the simple arena from mapspec.js.
-   ?testBots=active switches the default immobile dummies for normal AI bots;
-   ?testCount=0..10 chooses how many bots exist. */
+/* Testing tools: ?map=test loads the simple arena from mapspec.js for local
+   play. Only the "usertesting" player can start bot matches and configure
+   them on any map: ?testBots=active/static chooses whether bots move and
+   ?testCount=0..10 chooses how many exist. On the test map bots are always
+   immobile for everyone else. */
 const TEST_MODE = !!MAP.test;
-function parseTestBotCount() {
-  const raw = QS.get('testCount');
-  if (raw === null) return 8;
+function isTestUserName(value) {
+  return globalThis.PASTEL_ITO_PROTOCOL.isTestUserName(value);
+}
+let TEST_USER = false;
+function parseTestBotCount(raw) {
+  if (raw === null || raw === undefined || raw === '') return 8;
   const n = Number(raw);
   return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 8;
 }
+const TEST_BOTS_PARAM = QS.get('testBots');
 const TEST_CFG = {
-  staticBots: QS.get('testBots') !== 'active',
-  botCount: parseTestBotCount()
+  staticBots: TEST_BOTS_PARAM === 'static' ? true
+    : (TEST_BOTS_PARAM === 'active' ? false : !!MAP.test),
+  botCount: parseTestBotCount(QS.get('testCount'))
 };
 
 /* ---------- fatal error surface (a blank pastel screen tells us nothing) */
@@ -3335,6 +3533,7 @@ function drawHouseInterior(B, lot) {
 /* ---------------------------------------------------------------- */
 function buildWorld() {
   if (MAP.test) return buildTestWorld();
+  if (MAP.id === 'dust2') return buildDustWorld();
   const B = new GeoBuilder();
   const grp = new THREE.Group();
 
@@ -3825,6 +4024,245 @@ function buildTestWorld() {
   WORLD.group = grp;
   WORLD.staticMesh = mesh;
   WORLD.chunks = [mesh];
+
+  WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
+  buildDustMotes();
+  return grp;
+}
+
+/* =====================================================================
+   DE_DUST2 ARENA — the flat 100x100 m two-site layout from mapspec.
+   Everything here comes from the map spec and its layout metadata: the
+   merged sandstone wall mass, painted A/B sites, covered tunnels, lane
+   cover and a few desert props outside the walls. None of the town's
+   bespoke dressing (houses, bus, truck, tower sign) is drawn.
+   ===================================================================== */
+const DUST = {
+  pad: 0xe9d5b4, padTop: 0xeedabc,
+  floorSpawn: 0xecd1a8, floorSpawnTop: 0xf5ddb6,
+  floorSite: 0xeac99c, floorSiteTop: 0xf2d7b0,
+  floorTunnel: 0xd0ad82, floorTunnelTop: 0xdfbf94,
+  floorIndoor: 0xd8b689, floorIndoorTop: 0xe7c89c,
+  floorRoad: 0xe6c89e, floorRoadTop: 0xf0d6ae,
+  wall: [0xefcfa4, 0xe9c699, 0xf2d4ad], wallCap: 0xfae3c2, wallBase: 0xcaa577,
+  roofTop: 0xffb49c, roofSide: 0xff9c82, roofUnder: 0xc48f6b,
+  post: 0xc08b5f, postCap: 0xffe0c4,
+  crate: 0xf7c29e, crateTop: 0xffdcc0, crateStrap: 0xf39a76,
+  crateBlue: 0x96d4f2, crateBlueTop: 0xc7eafb,
+  pool: 0xace4f1, poolRim: 0xf7e4cb,
+  spawnT: 0xffbcd2, spawnCT: 0xa9dcf2,
+  lamp: 0xffef9c, lampCore: 0xfffbe2,
+  car: 0xffa6bd, carTop: 0xffbfd0, carCabin: 0xffd2de, glass: 0xb8e4f5, tyre: 0x6f6484
+};
+
+/* Blocky 5x7 floor glyphs so the bombsites read from the air. */
+const DUST_GLYPHS = {
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110']
+};
+
+function drawDustLetter(B, ch, cx, cz, size, color) {
+  const glyph = DUST_GLYPHS[ch];
+  if (!glyph) return;
+  const rows = glyph.length, cols = glyph[0].length;
+  const chH = size / rows, cw = (size * 0.72) / cols;
+  const x0 = cx - (cw * cols) / 2, z0 = cz - size / 2;
+  const y0 = 0.036, y1 = 0.052;
+  for (let r = 0; r < rows; r++) {
+    let run = -1;
+    for (let c = 0; c <= cols; c++) {
+      const on = c < cols && glyph[r][c] === '1';
+      if (on && run < 0) run = c;
+      if (!on && run >= 0) {
+        B.box([x0 + run * cw, y0, z0 + r * chH],
+              [x0 + c * cw, y1, z0 + (r + 1) * chH], color, { noEdge: true });
+        run = -1;
+      }
+    }
+  }
+}
+
+function drawDustCar(B, s) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  B.box([x0, 0.26, z0], [x1, 0.86, z1], C(DUST.car), { top: C(DUST.carTop) });
+  B.box([x0 + 0.75, 0.86, z0 + 0.16], [x1 - 0.62, y1, z1 - 0.16], C(DUST.carCabin), { top: C(0xfff0f5) });
+  B.box([x0 + 0.86, 1.0, z0 + 0.1], [x1 - 0.74, 1.26, z1 - 0.1], C(DUST.glass), { noEdge: true });
+  for (const wx of [x0 + 0.42, x1 - 0.42]) {
+    B.box([wx - 0.3, 0, z1 - 0.24], [wx + 0.3, 0.56, z1 - 0.02], C(DUST.tyre));
+    B.box([wx - 0.3, 0, z0 + 0.02], [wx + 0.3, 0.56, z0 + 0.24], C(DUST.tyre));
+  }
+  B.box([x1 - 0.06, 0.36, z0 + 0.35], [x1 + 0.04, 0.58, z0 + 0.75], C(0xfff3c4), { noEdge: true });
+  B.box([x1 - 0.06, 0.36, z1 - 0.75], [x1 + 0.04, 0.58, z1 - 0.35], C(0xfff3c4), { noEdge: true });
+}
+
+function drawDustSolid(B, s, i) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  switch (s.mat) {
+    case 'sandstone': {
+      const tone = DUST.wall[i % DUST.wall.length];
+      B.box(s.min, s.max, C(tone), { top: C(DUST.wallCap) });
+      B.box([x0 - 0.14, y1, z0 - 0.14], [x1 + 0.14, y1 + 0.22, z1 + 0.14], C(DUST.wallCap), { noEdge: true });
+      B.box([x0 - 0.06, 0, z0 - 0.06], [x1 + 0.06, 0.42, z1 + 0.06], C(DUST.wallBase), { noEdge: true });
+      // the big masses read as flat-roofed desert buildings from above
+      if (y1 > 5.5 && Math.min(x1 - x0, z1 - z0) >= 6) {
+        const roofC = C((i % 2) ? 0xf0b596 : 0xe8a383);
+        B.box([x0 + 0.6, y1 + 0.23, z0 + 0.6], [x1 - 0.6, y1 + 0.34, z1 - 0.6], roofC);
+      }
+      break;
+    }
+    case 'dustroof':
+      B.box(s.min, s.max, C(DUST.roofSide), { top: C(DUST.roofTop), bottom: C(DUST.roofUnder) });
+      break;
+    case 'doorpost':
+      B.box(s.min, s.max, C(DUST.post));
+      B.box([x0 - 0.1, y1, z0 - 0.1], [x1 + 0.1, y1 + 0.16, z1 + 0.1], C(DUST.postCap), { noEdge: true });
+      break;
+    case 'crateblue':
+      bevelBox(B, s.min, s.max, C(DUST.crateBlue), 0.11, { top: C(DUST.crateBlueTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(0xffffff), { noEdge: true });
+      break;
+    case 'crate':
+      bevelBox(B, s.min, s.max, C(DUST.crate), 0.11, { top: C(DUST.crateTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(DUST.crateStrap), { noEdge: true });
+      break;
+    case 'car':
+      drawDustCar(B, s);
+      break;
+    default:
+      B.box(s.min, s.max, C(DUST.wall[0]));
+  }
+}
+
+function buildDustWorld() {
+  const B = new GeoBuilder();
+  const grp = new THREE.Group();
+  const BND = MAP.bounds, L = MAP.layout;
+
+  /* ================= GROUND ================= */
+  const groundHalf = 600 * MAP_VIEW_SCALE;
+  B.box([-groundHalf, -1.2, -groundHalf], [groundHalf, -0.03, groundHalf],
+        C(PAL.sandDeep), { top: C(PAL.sand), noEdge: true });
+  B.box([BND.minX - 1.5, -0.03, BND.minZ - 1.5], [BND.maxX + 1.5, 0.0, BND.maxZ + 1.5],
+        C(DUST.pad), { top: C(DUST.padTop), noEdge: true });
+
+  /* ================= PLAYABLE FLOORS (by room kind) ================= */
+  const floorCol = {
+    spawn: [DUST.floorSpawn, DUST.floorSpawnTop],
+    site: [DUST.floorSite, DUST.floorSiteTop],
+    tunnel: [DUST.floorTunnel, DUST.floorTunnelTop],
+    indoor: [DUST.floorIndoor, DUST.floorIndoorTop],
+    road: [DUST.floorRoad, DUST.floorRoadTop]
+  };
+  for (const room of L.rooms) {
+    const fc = floorCol[room.kind] || floorCol.road;
+    B.box([room.min[0], 0, room.min[1]], [room.max[0], 0.02, room.max[1]],
+          C(fc[0]), { top: C(fc[1]), noEdge: true });
+  }
+
+  /* ================= BOMBSITE PAINT ================= */
+  for (const zone of L.zones) {
+    const x0 = zone.min[0], z0 = zone.min[1], x1 = zone.max[0], z1 = zone.max[1];
+    B.box([x0, 0.02, z0], [x1, 0.028, z1], C(zone.color), { noEdge: true });
+    const bc = C(zone.ink), w = 0.4, y0 = 0.028, y1 = 0.035;
+    B.box([x0, y0, z0], [x1, y1, z0 + w], bc, { noEdge: true });
+    B.box([x0, y0, z1 - w], [x1, y1, z1], bc, { noEdge: true });
+    B.box([x0, y0, z0 + w], [x0 + w, y1, z1 - w], bc, { noEdge: true });
+    B.box([x1 - w, y0, z0 + w], [x1, y1, z1 - w], bc, { noEdge: true });
+    drawDustLetter(B, zone.id, (x0 + x1) / 2, (z0 + z1) / 2, Math.min(x1 - x0, z1 - z0) * 0.42, bc);
+  }
+
+  /* ================= B POOL ================= */
+  for (const pool of L.pools || []) {
+    const x0 = pool.min[0], z0 = pool.min[1], x1 = pool.max[0], z1 = pool.max[1];
+    B.box([x0, 0.02, z0], [x1, 0.06, z1], C(0x9edff0), { top: C(DUST.pool), noEdge: true });
+    const r = 0.3, y1 = 0.14, rim = C(DUST.poolRim);
+    B.box([x0 - r, 0.02, z0 - r], [x1 + r, y1, z0], rim, { top: C(0xfff6e8) });
+    B.box([x0 - r, 0.02, z1], [x1 + r, y1, z1 + r], rim, { top: C(0xfff6e8) });
+    B.box([x0 - r, 0.02, z0], [x0, y1, z1], rim, { top: C(0xfff6e8) });
+    B.box([x1, 0.02, z0], [x1 + r, y1, z1], rim, { top: C(0xfff6e8) });
+    for (let k = 0; k < 3; k++) {
+      const sz = z0 + (z1 - z0) * (0.22 + k * 0.26);
+      B.box([x0 + 0.5, 0.06, sz], [x1 - 0.5, 0.072, sz + 0.16], C(0xe8fbff), { noEdge: true });
+    }
+  }
+
+  /* ================= SPAWN PADS ================= */
+  for (const sp of MAP.spawns) {
+    B.box([sp.x - 0.6, 0.02, sp.z - 0.6], [sp.x + 0.6, 0.03, sp.z + 0.6],
+          C(sp.z > 0 ? DUST.spawnT : DUST.spawnCT), { noEdge: true });
+  }
+
+  /* ================= TUNNEL LAMPS ================= */
+  for (const room of L.rooms) {
+    if (room.kind !== 'tunnel') continue;
+    const cx = (room.min[0] + room.max[0]) / 2, cz = (room.min[1] + room.max[1]) / 2;
+    const dx = room.max[0] - room.min[0], dz = room.max[1] - room.min[1];
+    const alongX = dx > dz, len = alongX ? dx : dz;
+    const n = Math.max(2, Math.round(len / 8));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const lx = alongX ? room.min[0] + dx * t : cx;
+      const lz = alongX ? cz : room.min[1] + dz * t;
+      B.box([lx - 0.45, 2.86, lz - 0.45], [lx + 0.45, 2.98, lz + 0.45], C(DUST.lamp), { noEdge: true });
+      B.box([lx - 0.22, 2.98, lz - 0.22], [lx + 0.22, 3.0, lz + 0.22], C(DUST.lampCore), { noEdge: true });
+    }
+  }
+
+  /* ================= SOLIDS FROM THE MAP SPEC ================= */
+  for (let i = 0; i < MAP.solids.length; i++) drawDustSolid(B, MAP.solids[i], i);
+
+  /* ================= DESERT OUTSIDE THE WALLS ================= */
+  const half = 50;
+  for (let i = 0; i < 46; i++) {
+    const a = rand(0, TAU), rr = rand(64, 160);
+    const x = Math.cos(a) * rr, z = Math.sin(a) * rr * 0.9;
+    if (Math.abs(x) < half + 5 && Math.abs(z) < half + 5) continue;
+    const kind = rng();
+    if (kind < 0.34) {
+      const h = rand(1.8, 4.2), g = C(0xbfe3c4);
+      ngonPrism(B, 'y', 0, h, x, z, rand(0.24, 0.4), 7, g);
+      if (rng() < 0.7) {
+        const s2 = rng() < 0.5 ? -1 : 1, ay = h * rand(0.42, 0.6);
+        B.box([x + (s2 > 0 ? 0.2 : -1.1), ay, z - 0.2], [x + (s2 > 0 ? 1.1 : -0.2), ay + 0.4, z + 0.2], g);
+        ngonPrism(B, 'y', ay, ay + rand(0.7, 1.4), x + s2 * 0.95, z, 0.24, 6, g);
+      }
+    } else if (kind < 0.7) {
+      const s2 = rand(0.5, 1.7);
+      ngonPrism(B, 'y', 0, s2 * rand(0.5, 0.9), x, z, s2, 6, C(rng() < 0.5 ? 0xe4dced : 0xefe2d2), rand(0, 1));
+    } else {
+      const th = rand(2.4, 4.0);
+      ngonPrism(B, 'y', 0, th, x, z, 0.3, 6, C(PAL.wood));
+      const lc = C(rng() < 0.5 ? PAL.leaf : PAL.leaf2);
+      ngonPrism(B, 'y', th, th + 1.5, x, z, rand(1.5, 2.3), 7, lc, rand(0, 1));
+      ngonPrism(B, 'y', th + 1.3, th + 2.5, x, z, rand(1.0, 1.6), 7, lc, rand(0, 1));
+    }
+  }
+
+  /* ---- distant pastel minaret: the arena's landmark ---- */
+  {
+    const tx = L.tower.x, tz = L.tower.z, h = L.tower.h;
+    ngonPrism(B, 'y', 0, h, tx, tz, 2.4, 8, C(0xf0d2aa));
+    B.box([tx - 2.9, h, tz - 2.9], [tx + 2.9, h + 0.5, tz + 2.9], C(0xfff4e4), { top: C(0xfff8ee) });
+    ngonPrism(B, 'y', h + 0.5, h + 2.2, tx, tz, 1.5, 8, C(0xffc9b4));
+    domeY(B, tx, h + 2.2, tz, 1.6, 2.4, 10, 3, C(0xffd9c9));
+    B.box([tx - 0.12, h + 4.4, tz - 0.12], [tx + 0.12, h + 5.6, tz + 0.12], C(0xffe08a));
+  }
+
+  /* ================= CHUNKED MESHES ================= */
+  const chunkCount = Math.max(4, Math.round((BND.maxX - BND.minX) / 12));
+  const CUTS = [];
+  for (let i = 1; i < chunkCount; i++) CUTS.push(lerp(BND.minX, BND.maxX, i / chunkCount));
+  const meshes = B.meshChunks(CUTS);
+  const lineSets = B.lineChunks(CUTS, 0.42);
+  for (const m of meshes) grp.add(m);
+  for (const l of lineSets) grp.add(l);
+  scene.add(grp);
+  WORLD.group = grp;
+  WORLD.staticMesh = meshes[0];
+  WORLD.chunks = meshes;
 
   WORLD.sky = buildSky();
   applyCloudQuality(GRAPHICS.profile.clouds);
@@ -5423,9 +5861,24 @@ function detachActor(a) {
   if (i >= 0) G.actors.splice(i, 1);
 }
 
+function soloBotMatch() {
+  return TEST_USER && !(typeof netIsMultiplayer === 'function' && netIsMultiplayer());
+}
+
+function matchBotCount(remoteCount) {
+  if (soloBotMatch()) return TEST_CFG.botCount;
+  return typeof netBotCount === 'function' ? netBotCount(remoteCount) : CFG.bots;
+}
+
+function matchUsesStaticBots() {
+  if (soloBotMatch()) return TEST_CFG.staticBots;
+  return !!MAP.test;
+}
+
 function respawnActor(a, instant) {
   const sp = a.pad ? a.pad
-    : (TEST_MODE && a.isPlayer && MAP.spawns[0] ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
+    : (a.isPlayer && MAP.spawns[0] && (MAP.test || matchUsesStaticBots())
+      ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
   a.pos.x = sp.x; a.pos.y = sp.y; a.pos.z = sp.z;
   a.vel.x = a.vel.y = a.vel.z = 0;
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
@@ -5492,12 +5945,11 @@ function setupMatch() {
     G.actors.push(h);
   }
 
-  const botCount = TEST_MODE ? TEST_CFG.botCount
-    : (typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots);
+  const botCount = matchBotCount(remoteRoster.length + 1);
   const dummyPads = MAP.spawns.slice(1);
+  const isDummy = matchUsesStaticBots();
   for (let i = 0; i < botCount; i++) {
     const col = BOT_COLORS[i % BOT_COLORS.length];
-    const isDummy = TEST_MODE && TEST_CFG.staticBots;
     const b = makeActor({
       name: col.name.toUpperCase(),
       netId: 'bot-' + (i + 1),
@@ -6467,6 +6919,7 @@ function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSoc
 function netMapLabel(id) {
   if (id === 'classic') return 'Ito clásico';
   if (id === 'grande') return 'Avenida grande';
+  if (id === 'dust2') return 'de_dust2';
   if (id === 'test') return 'Mapa de pruebas';
   return id;
 }
@@ -6536,6 +6989,7 @@ function netRoomsURL() {
 
 
 function netRoomsPanelOpen() {
+  if (TEST_MODE) return false;
   const title = document.getElementById('title');
   const menu = document.getElementById('menu');
   return !!title && !title.classList.contains('off') &&
@@ -6609,6 +7063,7 @@ function netRenderRooms(rooms, message) {
 }
 
 function netRefreshRooms(manual) {
+  if (TEST_MODE) return;
   if (NET.roomsBusy || typeof fetch !== 'function') return;
   if (!manual && !netRoomsPanelOpen()) return;
 
@@ -6719,8 +7174,9 @@ function netErrorText(code) {
     'wrong-password': 'Contraseña de sala incorrecta.',
     'wrong-map': 'La sala usa otro mapa. Recargando el mapa correcto…',
     'invalid-bot-count': 'La cantidad de bots está fuera del rango permitido para la sala.',
+    'bots-restricted': 'Solo usertesting puede crear o configurar salas con bots.',
     'config-locked': 'No puedes cambiar la configuración durante la partida.',
-    'not-enough-players': 'Se necesitan al menos dos participantes; invita a un jugador o agrega bots.'
+    'not-enough-players': 'Se necesitan al menos dos participantes; invita a otro jugador.'
   };
   return messages[code] || 'Ocurrió un error en el servicio multijugador. Inténtalo más tarde.';
 }
@@ -6783,10 +7239,12 @@ function netRenderRoomConfig() {
     const maxBots = Math.max(0, NET.config.max - NET.members.length);
     for (const option of bots.options) option.disabled = Number(option.value) > maxBots;
     bots.value = String(Math.min(NET.config.bots, maxBots));
-    bots.disabled = !netIsHost() || NET.phase !== 'lobby';
+    bots.disabled = !netIsHost() || NET.phase !== 'lobby' || !TEST_USER;
   }
   const hint = document.getElementById('lobbyBotHint');
-  if (hint) hint.textContent = netIsHost() ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo el anfitrión puede ajustarlo';
+  if (hint) hint.textContent = netIsHost()
+    ? (TEST_USER ? 'El anfitrión puede ajustarlo antes de iniciar' : 'Solo usertesting puede configurar bots')
+    : 'Solo el anfitrión puede ajustarlo';
   const total = document.getElementById('lobbyCombatants');
   if (total) total.textContent = (NET.members.length + NET.config.bots) + ' participantes en total';
 }
@@ -6837,8 +7295,9 @@ function netShowMainMenu(message) {
   if (host) host.disabled = false;
   if (join) join.disabled = false;
   const note = document.getElementById('menuNote');
-  if (note) note.textContent = message ||
-    'Elige un modo o únete rápido desde la lista de salas públicas.';
+  if (note) note.textContent = message || (TEST_MODE
+    ? 'El mapa de pruebas es solo para partidas locales de usertesting.'
+    : 'Elige un modo o únete rápido desde la lista de salas públicas.');
   netRefreshRooms(true);
 }
 
@@ -6931,7 +7390,7 @@ function netConnect(kind, requestedRoom) {
   const createOptions = kind === 'create' ? NETP.sanitizeRoomOptions({
     name: document.getElementById('createRoomName').value,
     password: document.getElementById('createRoomPassword').value,
-    bots: Number(document.getElementById('createBotCount').value),
+    bots: isTestUserName(name) ? Number(document.getElementById('createBotCount').value) : 0,
     listed: !!document.getElementById('roomPublic').checked,
     map: MAP.id === 'test' ? NETP.DEFAULT_MAP_ID : MAP.id
   }) : null;
@@ -7192,7 +7651,7 @@ function netHostStart() {
   if (!netIsHost() || NET.starting ||
       (NET.phase !== 'lobby' && NET.phase !== 'playing')) return;
   if (NET.members.length + NET.config.bots < 2) {
-    netStatus('Se necesitan al menos dos participantes; invita a un jugador o agrega bots.', 'error');
+    netStatus('Se necesitan al menos dos participantes; invita a otro jugador.', 'error');
     return;
   }
   NET.starting = true;
@@ -7777,44 +8236,61 @@ function netApplyEvent(e) {
   }
 }
 
-/* Hidden testing tools: shown only while the player name is "usertesting"
-   (case-insensitive). Switching maps reloads with ?map=test so physics,
-   bot nav and the rendered world all boot from the same map spec. */
-const TEST_NAME = 'usertesting';
+/* Testing tools: shown only while the player name is "usertesting"
+   (case-insensitive). The bot settings apply to solo matches on any map;
+   the selected map itself is chosen from the normal map list. */
 function initTestTools() {
   const name = document.getElementById('playerName');
   const tools = document.getElementById('testTools');
   if (!name || !tools) return;
   const staticBox = document.getElementById('testStaticBots');
   const countSel = document.getElementById('testCount');
-  const toggle = document.getElementById('testMapToggle');
+  const createBots = document.getElementById('createBotCount');
+  const play = document.getElementById('play');
   if (staticBox) staticBox.checked = TEST_CFG.staticBots;
   if (countSel) countSel.value = String(TEST_CFG.botCount);
-  if (toggle) toggle.textContent = TEST_MODE ? 'Volver al mapa normal' : 'Entrar al mapa de pruebas';
-  tools.dataset.mode = TEST_MODE ? 'test' : 'normal';
 
-  const sync = () => {
-    tools.hidden = name.value.trim().toLowerCase() !== TEST_NAME;
+  const saveName = () => {
+    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
   };
-  name.addEventListener('input', sync);
-  name.addEventListener('change', sync);
+  const saveParams = () => {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('testBots', TEST_CFG.staticBots ? 'static' : 'active');
+      url.searchParams.set('testCount', String(TEST_CFG.botCount));
+      history.replaceState(null, '', url.toString());
+    } catch (e) {}
+  };
+  const sync = () => {
+    const active = isTestUserName(name.value);
+    TEST_USER = active;
+    tools.hidden = !active;
+    if (play) play.classList.toggle('bot-match-locked', !active);
+    if (createBots) {
+      const field = createBots.closest('.room-field');
+      if (field) field.hidden = !active;
+      if (!active) createBots.value = '0';
+    }
+    if (netIsMultiplayer()) netRenderRoomConfig();
+    if (TEST_MODE) {
+      const note = document.getElementById('menuNote');
+      if (note) note.textContent = active
+        ? 'Mapa de pruebas: bots configurables desde el modo pruebas.'
+        : 'El mapa de pruebas es solo para partidas locales de usertesting.';
+    }
+  };
+  name.addEventListener('input', () => { sync(); saveName(); });
+  name.addEventListener('change', () => { sync(); saveName(); });
   sync();
 
-  if (toggle) toggle.addEventListener('click', () => {
-    SFX.ui();
-    try { localStorage.setItem('pastel-ito-name', name.value); } catch (e) {}
-    const url = new URL(location.href);
-    if (TEST_MODE) {
-      url.searchParams.delete('map');
-      url.searchParams.delete('testBots');
-      url.searchParams.delete('testCount');
-    } else {
-      url.search = '';
-      url.searchParams.set('map', 'test');
-      url.searchParams.set('testBots', staticBox && staticBox.checked ? 'static' : 'active');
-      url.searchParams.set('testCount', countSel ? countSel.value : '8');
-    }
-    location.href = url.toString();
+  if (staticBox) staticBox.addEventListener('change', () => {
+    TEST_CFG.staticBots = !!staticBox.checked;
+    saveParams();
+  });
+  if (countSel) countSel.addEventListener('change', () => {
+    TEST_CFG.botCount = parseTestBotCount(countSel.value);
+    countSel.value = String(TEST_CFG.botCount);
+    saveParams();
   });
 }
 
@@ -7828,24 +8304,28 @@ function initNetworkUI() {
   }
   const mapSelect = document.getElementById('mapSelect');
   if (mapSelect) {
-    mapSelect.value = MAP.id === 'test' ? 'classic' : MAP.id;
-    if (TEST_MODE) {
-      const mapLabel = mapSelect.closest('label');
-      if (mapLabel) mapLabel.hidden = true;
-      mapSelect.disabled = true;
-    }
+    mapSelect.value = MAP.id;
     mapSelect.addEventListener('change', () => {
-      const selected = NETP.sanitizeMapId(mapSelect.value);
-      if (!selected.ok) return;
+      const value = mapSelect.value;
+      if (value !== 'test') {
+        const selected = NETP.sanitizeMapId(value);
+        if (!selected.ok) return;
+      }
       const url = new URL(location.href);
       url.searchParams.delete('room');
       url.searchParams.delete('autostart');
-      url.searchParams.delete('testBots');
-      url.searchParams.delete('testCount');
-      if (selected.value === 'classic') url.searchParams.delete('map');
-      else url.searchParams.set('map', selected.value);
+      if (!TEST_USER) {
+        url.searchParams.delete('testBots');
+        url.searchParams.delete('testCount');
+      }
+      if (value === 'classic') url.searchParams.delete('map');
+      else url.searchParams.set('map', value);
       location.href = url.toString();
     });
+  }
+  if (TEST_MODE) {
+    const menu = document.getElementById('menu');
+    if (menu) menu.classList.add('local-only-map');
   }
   const createRoomMap = document.getElementById('createRoomMap');
   if (createRoomMap) createRoomMap.textContent = MAP.name || netMapLabel(MAP.id);
@@ -7955,7 +8435,7 @@ function initNetworkUI() {
   document.getElementById('copyRoom').addEventListener('click', async () => {
     const u = new URL(location.href);
     u.searchParams.set('room', NET.room);
-    if (NET.config.map === 'grande') u.searchParams.set('map', 'grande');
+    if (NET.config.map && NET.config.map !== 'classic') u.searchParams.set('map', NET.config.map);
     else u.searchParams.delete('map');
     u.searchParams.delete('autostart');
     try {

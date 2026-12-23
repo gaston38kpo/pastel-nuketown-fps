@@ -122,11 +122,21 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 6);
+  assert.equal(Protocol.VERSION, 7);
   assert.equal(Protocol.MAX_PLAYERS, 10);
-  assert.deepEqual(Protocol.MAP_IDS, ['classic', 'grande']);
+  assert.deepEqual(Protocol.MAP_IDS, ['classic', 'grande', 'dust2']);
   assert.equal(Protocol.DEFAULT_MAP_ID, 'classic');
   assert.deepEqual(Protocol.ALLOWED_WEAPONS, ['smg', 'shotgun', 'rifle']);
+});
+
+test('identifies the usertesting player case-insensitively', () => {
+  assert.equal(Protocol.TEST_USER_NAME, 'usertesting');
+  assert.equal(Protocol.isTestUserName('usertesting'), true);
+  assert.equal(Protocol.isTestUserName('  UserTesting '), true);
+  assert.equal(Protocol.isTestUserName('usertest'), false);
+  assert.equal(Protocol.isTestUserName(''), false);
+  assert.equal(Protocol.isTestUserName(null), false);
+  assert.equal(Protocol.isTestUserName({ name: 'usertesting' }), false);
 });
 
 test('normalizes human-entered room codes and cleans display names', () => {
@@ -683,7 +693,7 @@ test('the room handshake carries the round so a player who joins between rounds 
 
   const host = websocketClient(`ws://127.0.0.1:${port}/ws`);
   await host.opened;
-  host.send({ t: 'create', v: 1, name: 'Host', bots: 1 });
+  host.send({ t: 'create', v: 1, name: 'usertesting', bots: 1 });
   const created = await host.next('room');
   assert.equal(created.round, 0, 'a brand new room starts before round 1');
 
@@ -783,10 +793,10 @@ test('the room browser lists only rooms you could actually join', async (t) => {
 });
 
 test('rooms enforce their selected map and advertise it to guests and the browser', async (t) => {
-  let nextId = 0;
+  let nextId = 0, seed = 0;
   const { port } = await startRelay(t, {
     idFactory: () => `map-${++nextId}`,
-    roomRandom: () => 0
+    roomRandom: () => (seed = (seed + 0.37) % 1)
   });
   const url = `ws://127.0.0.1:${port}/ws`;
   const host = websocketClient(url, true);
@@ -813,6 +823,24 @@ test('rooms enforce their selected map and advertise it to guests and the browse
   assert.equal(joined.config.map, 'grande');
   assert.equal(joined.members.length, 2);
   assert.equal((await host.next('members')).members.length, 2);
+
+  const dustHost = websocketClient(url, true);
+  const dustGuest = websocketClient(url, true);
+  await Promise.all([dustHost.opened, dustGuest.opened]);
+  dustHost.send({ t: 'create', v: 1, name: 'Dust Host', map: 'dust2' });
+  const dustCreated = await dustHost.next('room');
+  assert.equal(dustCreated.config.map, 'dust2');
+  await dustHost.next('members');
+  const dustListed = await fetch(`http://127.0.0.1:${port}/rooms`).then((response) => response.json());
+  assert.equal(dustListed.rooms.find((room) => room.code === dustCreated.room).map, 'dust2');
+  dustGuest.send({ t: 'join', v: 1, room: dustCreated.room, name: 'Guest', map: 'classic' });
+  const dustMismatch = await dustGuest.next('error');
+  assert.equal(dustMismatch.code, 'wrong-map');
+  assert.equal(dustMismatch.map, 'dust2');
+  dustGuest.send({ t: 'join', v: 1, room: dustCreated.room, name: 'Guest', map: 'dust2' });
+  const dustJoined = await dustGuest.next('room');
+  assert.equal(dustJoined.config.map, 'dust2');
+  assert.equal(dustJoined.members.length, 2);
 });
 
 test('room summary cleaning honors list limits', () => {

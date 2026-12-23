@@ -385,6 +385,10 @@ export function createRelayServer(options = {}) {
       sendError(peer, 'invalid-room-config', options.error);
       return;
     }
+    if (options.value.bots > 0 && !Protocol.isTestUserName(name)) {
+      sendError(peer, 'bots-restricted', 'Only usertesting can create rooms with bots.');
+      return;
+    }
 
     if (rooms.size >= maxRooms) {
       sendError(peer, 'server-full', 'The room server is full.');
@@ -489,6 +493,10 @@ export function createRelayServer(options = {}) {
     const bots = Protocol.sanitizeBotCount(message.bots, maxBots);
     if (!bots.ok) {
       sendError(peer, 'invalid-bot-count', 'Bot count is out of range.');
+      return;
+    }
+    if (bots.value > 0 && !Protocol.isTestUserName(peer.name)) {
+      sendError(peer, 'bots-restricted', 'Only usertesting can configure bots.');
       return;
     }
     peer.room.bots = bots.value;

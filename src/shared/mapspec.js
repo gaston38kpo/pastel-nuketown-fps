@@ -13,6 +13,8 @@
      Default map "classic": x in [-30, 30], z in [-20, 20], two houses.
      Large map "grande" (?map=grande): x in [-60, 60], z in [-40, 40],
      four houses around a central crossroads.
+     Dust2 map "dust2" (?map=dust2): x in [-50, 50], z in [-50, 50],
+     a flat two-site arena following de_dust2's lanes and dimensions.
      y = 0 ground, 3.3 = upper floor, 6.6 = roof top
 
    DATA
@@ -26,9 +28,10 @@
    ===================================================================== */
 (function (root, factory) {
   const maps = factory();
-  /* `?map=grande` loads the large town, `?map=test` the hidden testing
-     arena. The original classic town is the default. The map is chosen once
-     at parse time because this file loads before the engine. */
+  /* `?map=grande` loads the large town, `?map=dust2` the de_dust2 arena
+     and `?map=test` the hidden testing arena. The original classic town is
+     the default. The map is chosen once at parse time because this file
+     loads before the engine. */
   let requested = null;
   try {
     requested = typeof location !== 'undefined' &&
@@ -38,12 +41,17 @@
     const exported = maps.classic;
     Object.defineProperty(exported, 'testMap', { value: maps.test, enumerable: false });
     Object.defineProperty(exported, 'largeMap', { value: maps.grande, enumerable: false });
+    Object.defineProperty(exported, 'dust2Map', { value: maps.dust2, enumerable: false });
     module.exports = exported;
   }
   if (root) {
     root.PASTEL_ITO_MAP = requested === 'test' ? maps.test
-      : (requested === 'grande' ? maps.grande : maps.classic);
-    root.PASTEL_ITO_MAPS = { main: maps.classic, classic: maps.classic, grande: maps.grande, test: maps.test };
+      : (requested === 'grande' ? maps.grande
+      : (requested === 'dust2' ? maps.dust2 : maps.classic));
+    root.PASTEL_ITO_MAPS = {
+      main: maps.classic, classic: maps.classic, grande: maps.grande,
+      dust2: maps.dust2, test: maps.test
+    };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -334,6 +342,179 @@
   }
 
   /* =====================================================================
+     DUST2 MAP — a 100x100 m pastel take on de_dust2. Playable floors are
+     painted on a 2 m cell grid and the wall mass is merged into the
+     complement, so every lane, site and doorway below is the single source
+     of truth for collision, bot navigation and the renderer.
+     Routes (north = -Z):
+       T spawn -> Previa de oscuro -> Oscuro -> B site
+       Oscuro <-> Oscuro bajo <-> Medio
+       T spawn -> Medio -> Puerta medio -> Medio CT -> Base CT
+       Base CT <-> Puerta B <-> B site, Base CT <-> Rampa CT <-> A site
+       T spawn -> Previa de fondo -> Fondo/Larga -> A site
+       Fondo/Larga <-> Fosa <-> A site, Fondo/Larga <-> Casita/Baranda <-> Medio
+       Casita/Baranda <-> Subida A <-> A site
+     ===================================================================== */
+  function buildDust2Map() {
+    const N = 50;
+    const CS = 2;
+    const bounds = { minX: -50, maxX: 50, minZ: -50, maxZ: 50 };
+    const walk = new Uint8Array(N * N);
+    const rooms = [];
+
+    function carve(id, name, ix0, iz0, ix1, iz1, kind) {
+      for (let iz = iz0; iz < iz1; iz++)
+        for (let ix = ix0; ix < ix1; ix++) walk[iz * N + ix] = 1;
+      rooms.push({
+        id: id, name: name, kind: kind,
+        min: [-50 + ix0 * CS, -50 + iz0 * CS],
+        max: [-50 + ix1 * CS, -50 + iz1 * CS]
+      });
+    }
+
+    // --- T side (south) ---
+    carve('tspawn', 'Base T', 19, 41, 31, 48, 'spawn');
+    carve('previa_oscuro', 'Previa de oscuro', 3, 42, 19, 46, 'road');
+    carve('previa_fondo', 'Previa de fondo', 31, 42, 44, 47, 'road');
+    carve('mid', 'Medio', 23, 21, 27, 41, 'road');
+    // --- west: tunnels + B ---
+    carve('oscuro', 'Oscuro', 5, 13, 10, 42, 'tunnel');
+    carve('oscuro_bajo', 'Oscuro bajo', 10, 27, 23, 30, 'tunnel');
+    carve('b_site', 'Sitio B', 3, 2, 18, 13, 'site');
+    // --- centre/north: CT ---
+    carve('b_doors', 'Puerta B', 18, 5, 21, 9, 'indoor');
+    carve('ct_spawn', 'Base CT', 21, 3, 31, 10, 'spawn');
+    carve('ct_mid', 'Medio CT', 23, 10, 27, 20, 'road');
+    carve('mid_doors', 'Puerta medio', 24, 20, 26, 21, 'indoor');
+    carve('ct_ramp', 'Rampa CT', 31, 5, 35, 9, 'road');
+    // --- east: A + long + catwalk ---
+    carve('a_site', 'Sitio A', 35, 2, 47, 15, 'site');
+    carve('long', 'Fondo / Larga', 40, 15, 44, 42, 'road');
+    carve('pit', 'Fosa', 44, 15, 48, 22, 'road');
+    carve('catwalk', 'Baranda / Casita', 27, 23, 40, 26, 'road');
+    carve('catwalk_a', 'Subida A', 35, 15, 39, 23, 'road');
+
+    /* ---- wall mass = every cell not carved above, merged greedily ---- */
+    const solids = [];
+    const used = new Uint8Array(N * N);
+    const WALL_H = 4.6, TALL_H = 6.4;
+    for (let iz = 0; iz < N; iz++) {
+      for (let ix = 0; ix < N; ix++) {
+        const i = iz * N + ix;
+        if (walk[i] || used[i]) continue;
+        let w = 1;
+        while (ix + w < N && !walk[iz * N + ix + w] && !used[iz * N + ix + w]) w++;
+        let h = 1;
+        grow: while (iz + h < N) {
+          for (let k = ix; k < ix + w; k++) {
+            const j = (iz + h) * N + k;
+            if (walk[j] || used[j]) break grow;
+          }
+          h++;
+        }
+        for (let zz = iz; zz < iz + h; zz++)
+          for (let xx = ix; xx < ix + w; xx++) used[zz * N + xx] = 1;
+        const x0 = -50 + ix * CS, x1 = -50 + (ix + w) * CS;
+        const z0 = -50 + iz * CS, z1 = -50 + (iz + h) * CS;
+        const thick = Math.min(x1 - x0, z1 - z0);
+        // thick masses read as taller sandstone buildings, thin strips as walls
+        solids.push({
+          min: [x0, 0, z0],
+          max: [x1, thick >= 4 ? TALL_H : WALL_H, z1],
+          mat: 'sandstone'
+        });
+      }
+    }
+
+    const box = (x0, y0, z0, x1, y1, z1, mat) =>
+      solids.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat: mat });
+
+    /* ---- overhead: covered tunnels, doorways and the casita roof ---- */
+    box(-40, 3.0, -24, -30, 4.6, 34, 'dustroof');       // Oscuro
+    box(-30, 3.0, 4, -4, 4.6, 10, 'dustroof');          // Oscuro bajo
+    box(-14, 3.0, -40, -8, 4.6, -32, 'dustroof');       // Puerta B
+    box(-4, 3.0, -10, 4, 4.6, -8, 'dustroof');          // Puerta medio
+    box(30, 3.0, 34, 38, 4.6, 36, 'dustroof');          // Puerta de largo
+    box(22, 3.0, -4, 30, 4.6, 2, 'dustroof');           // Casita / caverna
+
+    /* ---- door posts ---- */
+    box(-11.6, 0, -36.8, -10.4, 3.0, -35.2, 'doorpost'); // Puerta B centre post
+    box(33.2, 0, 34, 34.8, 3.0, 36, 'doorpost');         // long doors centre post
+    box(22, 0, -4, 22.6, 3.0, -3.2, 'doorpost');         // casita arch posts
+    box(22, 0, 1.2, 22.6, 3.0, 2, 'doorpost');
+
+    /* ---- crates & cover (each hugs a wall so no nav pockets open up) ---- */
+    box(27, 0, -41, 31, 1.7, -37, 'crate');             // A site
+    box(34, 0, -43, 37, 1.4, -40, 'crate');
+    box(24, 0, -28, 26.4, 1.3, -25.6, 'crate');
+    box(41, 0, -46, 44, 2.2, -42, 'crate');
+    box(-36, 0, -43, -31, 1.7, -39, 'crate');           // B site
+    box(-27, 0, -32, -24, 1.4, -29, 'crate');
+    box(1.2, 0, 10, 3.6, 1.3, 12.4, 'crate');           // xbox de medio
+    box(14, 0, -4, 16, 1.4, -2, 'crate');               // baranda
+    box(35.4, 0, -16, 38, 1.5, -13.6, 'crateblue');     // caja azul (largo)
+    box(30, 0, 8, 32.2, 1.3, 10.2, 'crate');
+    box(35.8, 0, -4, 38, 1.4, -1.8, 'crate');
+    box(43.5, 0, -13, 46, 1.5, -10, 'crate');           // fosa
+    box(-40, 0, 16, -37.6, 1.3, 18.4, 'crate');         // oscuro
+    box(-32.4, 0, -6, -30, 1.4, -3.6, 'crate');
+    box(-17, 0, 8, -15, 1.4, 10, 'crate');              // oscuro bajo
+    box(2, 0, -44, 5.2, 1.4, -41.6, 'car');             // coche de medio (base CT)
+    box(-12, 0, 43.6, -9, 1.4, 46, 'crate');            // base T
+    box(9, 0, 43.6, 12, 1.4, 46, 'crate');
+    box(-44, 0, 34, -41.6, 1.3, 36.4, 'crate');         // previa de oscuro
+    box(35.6, 0, 41.6, 38, 1.4, 44, 'crate');           // previa de fondo
+
+    const spawns = [
+      // Base T — facing north (-Z)
+      { x: -9.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.08 },
+      { x: -5, y: 0, z: 35.5, yaw: -Math.PI / 2 - 0.06 },
+      { x: -0.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.05 },
+      { x: 4.5, y: 0, z: 35.5, yaw: -Math.PI / 2 - 0.05 },
+      { x: 9.5, y: 0, z: 35.5, yaw: -Math.PI / 2 + 0.04 },
+      { x: -5, y: 0, z: 43, yaw: -Math.PI / 2 - 0.1 },
+      { x: 0, y: 0, z: 43, yaw: -Math.PI / 2 + 0.06 },
+      { x: 4.5, y: 0, z: 43, yaw: -Math.PI / 2 },
+      // Base CT — facing south (+Z)
+      { x: -6, y: 0, z: -41.5, yaw: Math.PI / 2 + 0.06 },
+      { x: -1.5, y: 0, z: -41.5, yaw: Math.PI / 2 - 0.05 },
+      { x: 7.5, y: 0, z: -41.5, yaw: Math.PI / 2 + 0.04 },
+      { x: 10, y: 0, z: -41.5, yaw: Math.PI / 2 - 0.08 },
+      { x: -6, y: 0, z: -33.5, yaw: Math.PI / 2 + 0.05 },
+      { x: -1.5, y: 0, z: -33.5, yaw: Math.PI / 2 - 0.04 },
+      { x: 3, y: 0, z: -33.5, yaw: Math.PI / 2 },
+      { x: 8.5, y: 0, z: -33.5, yaw: Math.PI / 2 + 0.07 }
+    ];
+
+    const layout = {
+      rooms: rooms,
+      zones: [
+        { id: 'A', min: [25, -43], max: [40, -25], color: 0xffbba6, ink: 0xff8e76 },
+        { id: 'B', min: [-36, -42], max: [-22, -27], color: 0xaad9f2, ink: 0x76b4dc }
+      ],
+      pools: [{ min: [-43, -45], max: [-37, -39] }],
+      tower: { x: 0, z: -84, h: 30 },
+      petals: [[-9.5, 0, 0xffc9dc], [10, 0, 0xc9e8ff]],
+      mannequins: []
+    };
+
+    return {
+      id: 'dust2',
+      name: 'de_dust2',
+      solids: solids,
+      platforms: [],
+      links: [],
+      spawns: spawns,
+      bounds: bounds,
+      levels: [0],
+      consts: { W: W, H0: H0, SLAB: SLAB, F1: F1, H1: H1, ROOF: ROOF },
+      lots: [],
+      layout: layout,
+      actor: { radius: 0.38, height: 1.8, eye: 1.62, step: 0.55 }
+    };
+  }
+
+  /* =====================================================================
      TEST MAP — a small, flat, predictable arena for the hidden testing
      tools (?map=test). Open shooting lane, a few known-size obstacle
      boxes, a stepped deck at the back, and eight dummy pads facing the
@@ -388,6 +569,7 @@
 
   return {
     grande: buildGrandeMap(),
+    dust2: buildDust2Map(),
     classic: buildClassicMap(),
     test: buildTestMap()
   };

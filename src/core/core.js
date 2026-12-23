@@ -10,19 +10,26 @@ const AI  = globalThis.PASTEL_ITO_AI;
 const QS = new URLSearchParams(location.search);
 const AUTOSTART = QS.has('autostart');
 
-/* Hidden testing tools: ?map=test loads the simple arena from mapspec.js.
-   ?testBots=active switches the default immobile dummies for normal AI bots;
-   ?testCount=0..10 chooses how many bots exist. */
+/* Testing tools: ?map=test loads the simple arena from mapspec.js for local
+   play. Only the "usertesting" player can start bot matches and configure
+   them on any map: ?testBots=active/static chooses whether bots move and
+   ?testCount=0..10 chooses how many exist. On the test map bots are always
+   immobile for everyone else. */
 const TEST_MODE = !!MAP.test;
-function parseTestBotCount() {
-  const raw = QS.get('testCount');
-  if (raw === null) return 8;
+function isTestUserName(value) {
+  return globalThis.PASTEL_ITO_PROTOCOL.isTestUserName(value);
+}
+let TEST_USER = false;
+function parseTestBotCount(raw) {
+  if (raw === null || raw === undefined || raw === '') return 8;
   const n = Number(raw);
   return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 8;
 }
+const TEST_BOTS_PARAM = QS.get('testBots');
 const TEST_CFG = {
-  staticBots: QS.get('testBots') !== 'active',
-  botCount: parseTestBotCount()
+  staticBots: TEST_BOTS_PARAM === 'static' ? true
+    : (TEST_BOTS_PARAM === 'active' ? false : !!MAP.test),
+  botCount: parseTestBotCount(QS.get('testCount'))
 };
 
 /* ---------- fatal error surface (a blank pastel screen tells us nothing) */

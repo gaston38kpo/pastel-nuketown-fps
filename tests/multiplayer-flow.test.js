@@ -90,7 +90,7 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   await Promise.all([host.opened, guest.opened, intruder.opened]);
 
   host.send({
-    t: 'create', v: Protocol.VERSION, name: 'Anfitrión',
+    t: 'create', v: Protocol.VERSION, name: 'usertesting',
     roomName: 'Torneo pastel', password: 'only-us', bots: 0, listed: true
   });
   const created = await host.next('room');
@@ -114,7 +114,7 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   await pageResponse.body.cancel();
   const listed = await fetch(`http://127.0.0.1:${port}/rooms`).then((response) => response.json());
   assert.deepEqual(listed.rooms, [{
-    code: 'AAAAAA', name: 'Torneo pastel', host: 'Anfitrión', players: 1,
+    code: 'AAAAAA', name: 'Torneo pastel', host: 'usertesting', players: 1,
     max: Protocol.MAX_PLAYERS, bots: 0, locked: true, map: 'classic'
   }]);
   assert.equal(JSON.stringify(listed).includes('only-us'), false);
@@ -228,4 +228,35 @@ test('old versions, invalid configuration, room closure and capacity rules are r
   const closed = await guest.next('room-closed');
   assert.equal(closed.v, Protocol.VERSION);
   assert.equal(closed.t, 'room-closed');
+});
+
+test('only usertesting can create or configure rooms with bots', async (t) => {
+  let id = 0;
+  const { port } = await startServer(t, {
+    idFactory: () => `bot-${++id}`,
+    roomRandom: () => 0
+  });
+  const url = `ws://127.0.0.1:${port}/ws`;
+  const blocked = client(t, url);
+  const host = client(t, url);
+  await Promise.all([blocked.opened, host.opened]);
+
+  blocked.send({
+    t: 'create', v: Protocol.VERSION, name: 'Jugador',
+    roomName: 'Con bots', password: '', bots: 1, listed: true
+  });
+  assert.equal((await blocked.next('error')).code, 'bots-restricted');
+
+  host.send({
+    t: 'create', v: Protocol.VERSION, name: 'Jugador',
+    roomName: 'Solo humanos', password: '', bots: 0, listed: true
+  });
+  const created = await host.next('room');
+  assert.equal(created.config.bots, 0);
+  await host.next('members');
+
+  host.send({ t: 'configure', v: Protocol.VERSION, bots: 1 });
+  assert.equal((await host.next('error')).code, 'bots-restricted');
+  host.send({ t: 'configure', v: Protocol.VERSION, bots: 0 });
+  assert.equal((await host.next('config')).config.bots, 0);
 });

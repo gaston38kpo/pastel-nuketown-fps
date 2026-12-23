@@ -305,6 +305,7 @@ function drawHouseInterior(B, lot) {
 /* ---------------------------------------------------------------- */
 function buildWorld() {
   if (MAP.test) return buildTestWorld();
+  if (MAP.id === 'dust2') return buildDustWorld();
   const B = new GeoBuilder();
   const grp = new THREE.Group();
 
@@ -795,6 +796,245 @@ function buildTestWorld() {
   WORLD.group = grp;
   WORLD.staticMesh = mesh;
   WORLD.chunks = [mesh];
+
+  WORLD.sky = buildSky();
+  applyCloudQuality(GRAPHICS.profile.clouds);
+  buildDustMotes();
+  return grp;
+}
+
+/* =====================================================================
+   DE_DUST2 ARENA — the flat 100x100 m two-site layout from mapspec.
+   Everything here comes from the map spec and its layout metadata: the
+   merged sandstone wall mass, painted A/B sites, covered tunnels, lane
+   cover and a few desert props outside the walls. None of the town's
+   bespoke dressing (houses, bus, truck, tower sign) is drawn.
+   ===================================================================== */
+const DUST = {
+  pad: 0xe9d5b4, padTop: 0xeedabc,
+  floorSpawn: 0xecd1a8, floorSpawnTop: 0xf5ddb6,
+  floorSite: 0xeac99c, floorSiteTop: 0xf2d7b0,
+  floorTunnel: 0xd0ad82, floorTunnelTop: 0xdfbf94,
+  floorIndoor: 0xd8b689, floorIndoorTop: 0xe7c89c,
+  floorRoad: 0xe6c89e, floorRoadTop: 0xf0d6ae,
+  wall: [0xefcfa4, 0xe9c699, 0xf2d4ad], wallCap: 0xfae3c2, wallBase: 0xcaa577,
+  roofTop: 0xffb49c, roofSide: 0xff9c82, roofUnder: 0xc48f6b,
+  post: 0xc08b5f, postCap: 0xffe0c4,
+  crate: 0xf7c29e, crateTop: 0xffdcc0, crateStrap: 0xf39a76,
+  crateBlue: 0x96d4f2, crateBlueTop: 0xc7eafb,
+  pool: 0xace4f1, poolRim: 0xf7e4cb,
+  spawnT: 0xffbcd2, spawnCT: 0xa9dcf2,
+  lamp: 0xffef9c, lampCore: 0xfffbe2,
+  car: 0xffa6bd, carTop: 0xffbfd0, carCabin: 0xffd2de, glass: 0xb8e4f5, tyre: 0x6f6484
+};
+
+/* Blocky 5x7 floor glyphs so the bombsites read from the air. */
+const DUST_GLYPHS = {
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110']
+};
+
+function drawDustLetter(B, ch, cx, cz, size, color) {
+  const glyph = DUST_GLYPHS[ch];
+  if (!glyph) return;
+  const rows = glyph.length, cols = glyph[0].length;
+  const chH = size / rows, cw = (size * 0.72) / cols;
+  const x0 = cx - (cw * cols) / 2, z0 = cz - size / 2;
+  const y0 = 0.036, y1 = 0.052;
+  for (let r = 0; r < rows; r++) {
+    let run = -1;
+    for (let c = 0; c <= cols; c++) {
+      const on = c < cols && glyph[r][c] === '1';
+      if (on && run < 0) run = c;
+      if (!on && run >= 0) {
+        B.box([x0 + run * cw, y0, z0 + r * chH],
+              [x0 + c * cw, y1, z0 + (r + 1) * chH], color, { noEdge: true });
+        run = -1;
+      }
+    }
+  }
+}
+
+function drawDustCar(B, s) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  B.box([x0, 0.26, z0], [x1, 0.86, z1], C(DUST.car), { top: C(DUST.carTop) });
+  B.box([x0 + 0.75, 0.86, z0 + 0.16], [x1 - 0.62, y1, z1 - 0.16], C(DUST.carCabin), { top: C(0xfff0f5) });
+  B.box([x0 + 0.86, 1.0, z0 + 0.1], [x1 - 0.74, 1.26, z1 - 0.1], C(DUST.glass), { noEdge: true });
+  for (const wx of [x0 + 0.42, x1 - 0.42]) {
+    B.box([wx - 0.3, 0, z1 - 0.24], [wx + 0.3, 0.56, z1 - 0.02], C(DUST.tyre));
+    B.box([wx - 0.3, 0, z0 + 0.02], [wx + 0.3, 0.56, z0 + 0.24], C(DUST.tyre));
+  }
+  B.box([x1 - 0.06, 0.36, z0 + 0.35], [x1 + 0.04, 0.58, z0 + 0.75], C(0xfff3c4), { noEdge: true });
+  B.box([x1 - 0.06, 0.36, z1 - 0.75], [x1 + 0.04, 0.58, z1 - 0.35], C(0xfff3c4), { noEdge: true });
+}
+
+function drawDustSolid(B, s, i) {
+  const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+  switch (s.mat) {
+    case 'sandstone': {
+      const tone = DUST.wall[i % DUST.wall.length];
+      B.box(s.min, s.max, C(tone), { top: C(DUST.wallCap) });
+      B.box([x0 - 0.14, y1, z0 - 0.14], [x1 + 0.14, y1 + 0.22, z1 + 0.14], C(DUST.wallCap), { noEdge: true });
+      B.box([x0 - 0.06, 0, z0 - 0.06], [x1 + 0.06, 0.42, z1 + 0.06], C(DUST.wallBase), { noEdge: true });
+      // the big masses read as flat-roofed desert buildings from above
+      if (y1 > 5.5 && Math.min(x1 - x0, z1 - z0) >= 6) {
+        const roofC = C((i % 2) ? 0xf0b596 : 0xe8a383);
+        B.box([x0 + 0.6, y1 + 0.23, z0 + 0.6], [x1 - 0.6, y1 + 0.34, z1 - 0.6], roofC);
+      }
+      break;
+    }
+    case 'dustroof':
+      B.box(s.min, s.max, C(DUST.roofSide), { top: C(DUST.roofTop), bottom: C(DUST.roofUnder) });
+      break;
+    case 'doorpost':
+      B.box(s.min, s.max, C(DUST.post));
+      B.box([x0 - 0.1, y1, z0 - 0.1], [x1 + 0.1, y1 + 0.16, z1 + 0.1], C(DUST.postCap), { noEdge: true });
+      break;
+    case 'crateblue':
+      bevelBox(B, s.min, s.max, C(DUST.crateBlue), 0.11, { top: C(DUST.crateBlueTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(0xffffff), { noEdge: true });
+      break;
+    case 'crate':
+      bevelBox(B, s.min, s.max, C(DUST.crate), 0.11, { top: C(DUST.crateTop) });
+      B.box([x0 - 0.03, y0 + (y1 - y0) * 0.42, z0 - 0.03], [x1 + 0.03, y0 + (y1 - y0) * 0.58, z1 + 0.03],
+            C(DUST.crateStrap), { noEdge: true });
+      break;
+    case 'car':
+      drawDustCar(B, s);
+      break;
+    default:
+      B.box(s.min, s.max, C(DUST.wall[0]));
+  }
+}
+
+function buildDustWorld() {
+  const B = new GeoBuilder();
+  const grp = new THREE.Group();
+  const BND = MAP.bounds, L = MAP.layout;
+
+  /* ================= GROUND ================= */
+  const groundHalf = 600 * MAP_VIEW_SCALE;
+  B.box([-groundHalf, -1.2, -groundHalf], [groundHalf, -0.03, groundHalf],
+        C(PAL.sandDeep), { top: C(PAL.sand), noEdge: true });
+  B.box([BND.minX - 1.5, -0.03, BND.minZ - 1.5], [BND.maxX + 1.5, 0.0, BND.maxZ + 1.5],
+        C(DUST.pad), { top: C(DUST.padTop), noEdge: true });
+
+  /* ================= PLAYABLE FLOORS (by room kind) ================= */
+  const floorCol = {
+    spawn: [DUST.floorSpawn, DUST.floorSpawnTop],
+    site: [DUST.floorSite, DUST.floorSiteTop],
+    tunnel: [DUST.floorTunnel, DUST.floorTunnelTop],
+    indoor: [DUST.floorIndoor, DUST.floorIndoorTop],
+    road: [DUST.floorRoad, DUST.floorRoadTop]
+  };
+  for (const room of L.rooms) {
+    const fc = floorCol[room.kind] || floorCol.road;
+    B.box([room.min[0], 0, room.min[1]], [room.max[0], 0.02, room.max[1]],
+          C(fc[0]), { top: C(fc[1]), noEdge: true });
+  }
+
+  /* ================= BOMBSITE PAINT ================= */
+  for (const zone of L.zones) {
+    const x0 = zone.min[0], z0 = zone.min[1], x1 = zone.max[0], z1 = zone.max[1];
+    B.box([x0, 0.02, z0], [x1, 0.028, z1], C(zone.color), { noEdge: true });
+    const bc = C(zone.ink), w = 0.4, y0 = 0.028, y1 = 0.035;
+    B.box([x0, y0, z0], [x1, y1, z0 + w], bc, { noEdge: true });
+    B.box([x0, y0, z1 - w], [x1, y1, z1], bc, { noEdge: true });
+    B.box([x0, y0, z0 + w], [x0 + w, y1, z1 - w], bc, { noEdge: true });
+    B.box([x1 - w, y0, z0 + w], [x1, y1, z1 - w], bc, { noEdge: true });
+    drawDustLetter(B, zone.id, (x0 + x1) / 2, (z0 + z1) / 2, Math.min(x1 - x0, z1 - z0) * 0.42, bc);
+  }
+
+  /* ================= B POOL ================= */
+  for (const pool of L.pools || []) {
+    const x0 = pool.min[0], z0 = pool.min[1], x1 = pool.max[0], z1 = pool.max[1];
+    B.box([x0, 0.02, z0], [x1, 0.06, z1], C(0x9edff0), { top: C(DUST.pool), noEdge: true });
+    const r = 0.3, y1 = 0.14, rim = C(DUST.poolRim);
+    B.box([x0 - r, 0.02, z0 - r], [x1 + r, y1, z0], rim, { top: C(0xfff6e8) });
+    B.box([x0 - r, 0.02, z1], [x1 + r, y1, z1 + r], rim, { top: C(0xfff6e8) });
+    B.box([x0 - r, 0.02, z0], [x0, y1, z1], rim, { top: C(0xfff6e8) });
+    B.box([x1, 0.02, z0], [x1 + r, y1, z1], rim, { top: C(0xfff6e8) });
+    for (let k = 0; k < 3; k++) {
+      const sz = z0 + (z1 - z0) * (0.22 + k * 0.26);
+      B.box([x0 + 0.5, 0.06, sz], [x1 - 0.5, 0.072, sz + 0.16], C(0xe8fbff), { noEdge: true });
+    }
+  }
+
+  /* ================= SPAWN PADS ================= */
+  for (const sp of MAP.spawns) {
+    B.box([sp.x - 0.6, 0.02, sp.z - 0.6], [sp.x + 0.6, 0.03, sp.z + 0.6],
+          C(sp.z > 0 ? DUST.spawnT : DUST.spawnCT), { noEdge: true });
+  }
+
+  /* ================= TUNNEL LAMPS ================= */
+  for (const room of L.rooms) {
+    if (room.kind !== 'tunnel') continue;
+    const cx = (room.min[0] + room.max[0]) / 2, cz = (room.min[1] + room.max[1]) / 2;
+    const dx = room.max[0] - room.min[0], dz = room.max[1] - room.min[1];
+    const alongX = dx > dz, len = alongX ? dx : dz;
+    const n = Math.max(2, Math.round(len / 8));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const lx = alongX ? room.min[0] + dx * t : cx;
+      const lz = alongX ? cz : room.min[1] + dz * t;
+      B.box([lx - 0.45, 2.86, lz - 0.45], [lx + 0.45, 2.98, lz + 0.45], C(DUST.lamp), { noEdge: true });
+      B.box([lx - 0.22, 2.98, lz - 0.22], [lx + 0.22, 3.0, lz + 0.22], C(DUST.lampCore), { noEdge: true });
+    }
+  }
+
+  /* ================= SOLIDS FROM THE MAP SPEC ================= */
+  for (let i = 0; i < MAP.solids.length; i++) drawDustSolid(B, MAP.solids[i], i);
+
+  /* ================= DESERT OUTSIDE THE WALLS ================= */
+  const half = 50;
+  for (let i = 0; i < 46; i++) {
+    const a = rand(0, TAU), rr = rand(64, 160);
+    const x = Math.cos(a) * rr, z = Math.sin(a) * rr * 0.9;
+    if (Math.abs(x) < half + 5 && Math.abs(z) < half + 5) continue;
+    const kind = rng();
+    if (kind < 0.34) {
+      const h = rand(1.8, 4.2), g = C(0xbfe3c4);
+      ngonPrism(B, 'y', 0, h, x, z, rand(0.24, 0.4), 7, g);
+      if (rng() < 0.7) {
+        const s2 = rng() < 0.5 ? -1 : 1, ay = h * rand(0.42, 0.6);
+        B.box([x + (s2 > 0 ? 0.2 : -1.1), ay, z - 0.2], [x + (s2 > 0 ? 1.1 : -0.2), ay + 0.4, z + 0.2], g);
+        ngonPrism(B, 'y', ay, ay + rand(0.7, 1.4), x + s2 * 0.95, z, 0.24, 6, g);
+      }
+    } else if (kind < 0.7) {
+      const s2 = rand(0.5, 1.7);
+      ngonPrism(B, 'y', 0, s2 * rand(0.5, 0.9), x, z, s2, 6, C(rng() < 0.5 ? 0xe4dced : 0xefe2d2), rand(0, 1));
+    } else {
+      const th = rand(2.4, 4.0);
+      ngonPrism(B, 'y', 0, th, x, z, 0.3, 6, C(PAL.wood));
+      const lc = C(rng() < 0.5 ? PAL.leaf : PAL.leaf2);
+      ngonPrism(B, 'y', th, th + 1.5, x, z, rand(1.5, 2.3), 7, lc, rand(0, 1));
+      ngonPrism(B, 'y', th + 1.3, th + 2.5, x, z, rand(1.0, 1.6), 7, lc, rand(0, 1));
+    }
+  }
+
+  /* ---- distant pastel minaret: the arena's landmark ---- */
+  {
+    const tx = L.tower.x, tz = L.tower.z, h = L.tower.h;
+    ngonPrism(B, 'y', 0, h, tx, tz, 2.4, 8, C(0xf0d2aa));
+    B.box([tx - 2.9, h, tz - 2.9], [tx + 2.9, h + 0.5, tz + 2.9], C(0xfff4e4), { top: C(0xfff8ee) });
+    ngonPrism(B, 'y', h + 0.5, h + 2.2, tx, tz, 1.5, 8, C(0xffc9b4));
+    domeY(B, tx, h + 2.2, tz, 1.6, 2.4, 10, 3, C(0xffd9c9));
+    B.box([tx - 0.12, h + 4.4, tz - 0.12], [tx + 0.12, h + 5.6, tz + 0.12], C(0xffe08a));
+  }
+
+  /* ================= CHUNKED MESHES ================= */
+  const chunkCount = Math.max(4, Math.round((BND.maxX - BND.minX) / 12));
+  const CUTS = [];
+  for (let i = 1; i < chunkCount; i++) CUTS.push(lerp(BND.minX, BND.maxX, i / chunkCount));
+  const meshes = B.meshChunks(CUTS);
+  const lineSets = B.lineChunks(CUTS, 0.42);
+  for (const m of meshes) grp.add(m);
+  for (const l of lineSets) grp.add(l);
+  scene.add(grp);
+  WORLD.group = grp;
+  WORLD.staticMesh = meshes[0];
+  WORLD.chunks = meshes;
 
   WORLD.sky = buildSky();
   applyCloudQuality(GRAPHICS.profile.clouds);

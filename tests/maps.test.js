@@ -32,8 +32,8 @@ test('classic is the default and the large map is a 120x80 four-house town', () 
   assert.equal(MAP.layout.crossStreet, null);
 });
 
-test('every spawn on both town maps stays inside bounds and out of solids', () => {
-  for (const map of [MAP, MAP.largeMap]) {
+test('every spawn on every public map stays inside bounds and out of solids', () => {
+  for (const map of [MAP, MAP.largeMap, MAP.dust2Map]) {
     assert.ok(map.spawns.length >= 10 || map.id === 'classic');
     for (const sp of map.spawns) {
       assert.ok(sp.x >= map.bounds.minX && sp.x <= map.bounds.maxX,
@@ -63,6 +63,56 @@ test('the classic map still builds a navigable two-level grid', () => {
   const ground = nav.nodes.filter((node) => node.level === 0);
   const fraction = ground.length / (nav.width * nav.height);
   assert.ok(fraction > 0.55 && fraction < 0.96, `classic ground fraction ${fraction}`);
+});
+
+test('dust2 is a 100x100 two-site arena with de_dust2 rooms and spawns', () => {
+  const dust = MAP.dust2Map;
+  assert.ok(dust && dust.id === 'dust2');
+  assert.equal(dust.name, 'de_dust2');
+  assert.deepEqual(dust.bounds, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
+  assert.equal(dust.levels.length, 1);
+  assert.ok(dust.spawns.length >= 10);
+  assert.equal(new Set(dust.spawns.map((sp) => `${sp.x},${sp.y},${sp.z}`)).size,
+    dust.spawns.length);
+  const rooms = new Map(dust.layout.rooms.map((room) => [room.id, room]));
+  for (const id of ['tspawn', 'previa_oscuro', 'previa_fondo', 'mid', 'oscuro',
+    'oscuro_bajo', 'b_site', 'b_doors', 'ct_spawn', 'ct_mid', 'mid_doors',
+    'ct_ramp', 'a_site', 'long', 'pit', 'catwalk', 'catwalk_a']) {
+    assert.ok(rooms.has(id), `dust2 is missing room ${id}`);
+  }
+  const a = rooms.get('a_site'), b = rooms.get('b_site');
+  assert.ok(a.min[0] > 0 && a.min[1] < -20, 'A site sits north-east');
+  assert.ok(b.max[0] < 0 && b.min[1] < -20, 'B site sits north-west');
+  assert.ok(rooms.get('tspawn').min[1] > 20, 'T spawn sits south');
+  assert.ok(rooms.get('ct_spawn').max[1] < -20, 'CT spawn sits north');
+  assert.ok(dust.layout.zones.some((z) => z.id === 'A'));
+  assert.ok(dust.layout.zones.some((z) => z.id === 'B'));
+  assert.equal(dust.layout.mannequins.length, 0);
+});
+
+test('dust2 nav is fully connected from T spawn and A* reaches every callout', () => {
+  const dust = MAP.dust2Map;
+  const nav = AI.buildNav(dust);
+  const start = nav.nearest(dust.spawns[0].x, dust.spawns[0].y, dust.spawns[0].z);
+  const queue = [start];
+  const seen = new Uint8Array(nav.nodes.length);
+  seen[start] = 1;
+  for (let head = 0; head < queue.length; head++) {
+    for (const edge of nav.nodes[queue[head]].edges) {
+      if (!seen[edge.to]) { seen[edge.to] = 1; queue.push(edge.to); }
+    }
+  }
+  for (const node of nav.nodes) {
+    assert.equal(seen[node.id], 1, `dust2 unreachable node ${node.id} at ${node.x},${node.z}`);
+  }
+  for (const room of dust.layout.rooms) {
+    const cx = (room.min[0] + room.max[0]) / 2, cz = (room.min[1] + room.max[1]) / 2;
+    const goal = nav.nearest(cx, 0, cz);
+    assert.ok(goal >= 0, `dust2 no nav node near ${room.id}`);
+    const path = nav.findPath(start, goal, 20000);
+    assert.ok(path.length >= 2 && path.at(-1).nodeId === goal,
+      `dust2 path from T spawn to ${room.id} failed`);
+  }
 });
 
 test('every large-map floor is spawn-reachable and A* crosses the town', () => {

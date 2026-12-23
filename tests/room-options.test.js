@@ -42,12 +42,15 @@ test('room options default to public, passwordless and zero bots', () => {
   );
 });
 
-test('map ids default to classic and accept only the two public town maps', () => {
+test('map ids default to classic and accept the three public maps', () => {
   assert.deepEqual(Protocol.sanitizeMapId(undefined), {
     ok: true, value: 'classic', error: null
   });
   assert.deepEqual(Protocol.sanitizeMapId('grande'), {
     ok: true, value: 'grande', error: null
+  });
+  assert.deepEqual(Protocol.sanitizeMapId('dust2'), {
+    ok: true, value: 'dust2', error: null
   });
   for (const value of [null, '', 'test', 'CLASSIC', 1, {}, ['classic']]) {
     assert.deepEqual(Protocol.sanitizeMapId(value), {

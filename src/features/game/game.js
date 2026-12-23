@@ -107,9 +107,24 @@ function detachActor(a) {
   if (i >= 0) G.actors.splice(i, 1);
 }
 
+function soloBotMatch() {
+  return TEST_USER && !(typeof netIsMultiplayer === 'function' && netIsMultiplayer());
+}
+
+function matchBotCount(remoteCount) {
+  if (soloBotMatch()) return TEST_CFG.botCount;
+  return typeof netBotCount === 'function' ? netBotCount(remoteCount) : CFG.bots;
+}
+
+function matchUsesStaticBots() {
+  if (soloBotMatch()) return TEST_CFG.staticBots;
+  return !!MAP.test;
+}
+
 function respawnActor(a, instant) {
   const sp = a.pad ? a.pad
-    : (TEST_MODE && a.isPlayer && MAP.spawns[0] ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
+    : (a.isPlayer && MAP.spawns[0] && (MAP.test || matchUsesStaticBots())
+      ? MAP.spawns[0] : pickSpawn(G.actors, a.id));
   a.pos.x = sp.x; a.pos.y = sp.y; a.pos.z = sp.z;
   a.vel.x = a.vel.y = a.vel.z = 0;
   const spawnYaw = yawFlip(sp.yaw);          // mapspec yaws are contract-convention
@@ -176,12 +191,11 @@ function setupMatch() {
     G.actors.push(h);
   }
 
-  const botCount = TEST_MODE ? TEST_CFG.botCount
-    : (typeof netBotCount === 'function' ? netBotCount(remoteRoster.length + 1) : CFG.bots);
+  const botCount = matchBotCount(remoteRoster.length + 1);
   const dummyPads = MAP.spawns.slice(1);
+  const isDummy = matchUsesStaticBots();
   for (let i = 0; i < botCount; i++) {
     const col = BOT_COLORS[i % BOT_COLORS.length];
-    const isDummy = TEST_MODE && TEST_CFG.staticBots;
     const b = makeActor({
       name: col.name.toUpperCase(),
       netId: 'bot-' + (i + 1),
