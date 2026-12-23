@@ -5,12 +5,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'index.html');
 
-const SHARED_FILES = ['mapspec.js', 'bots.js', 'net-protocol.js'];
-const SRC_FILES = [
-  'src/10-core.js', 'src/20-world.js', 'src/30-physics.js', 'src/40-weapons.js',
-  'src/50-actors.js', 'src/60-fx.js', 'src/70-game.js', 'src/75-network.js',
-  'src/80-ui.js', 'src/82-settings.js', 'src/90-main.js'
-];
+// Load order lives in one explicit manifest: scripts in the bundle are
+// classic scripts sharing one global scope, so their order is a real dependency.
+const MANIFEST_PATH = path.join(ROOT, 'src', 'manifest.json');
+const manifest = JSON.parse(await readFile(MANIFEST_PATH, 'utf8'));
+const SCRIPT_FILES = manifest.scripts;
+if (!Array.isArray(SCRIPT_FILES) || SCRIPT_FILES.length === 0) {
+  console.error('src/manifest.json must declare a non-empty "scripts" array');
+  process.exit(2);
+}
 
 function line(text) {
   return Buffer.from(text + '\n', 'utf8');
@@ -24,21 +27,15 @@ async function assemble() {
 
   addLine('<!doctype html>');
   addLine('<html lang="es">');
-  await addFile('src/00-head.html');
+  await addFile(manifest.head);
   addLine('<body>');
-  await addFile('src/01-body.html');
+  await addFile(manifest.body);
 
   addLine('<script>/* ===== bundled three.js ===== */');
   await addFile('node_modules/three/build/three.min.js');
   addLine('</script>');
 
-  for (const rel of SHARED_FILES) {
-    addLine(`<script>/* ===== ${rel} ===== */`);
-    await addFile(rel);
-    addLine('</script>');
-  }
-
-  for (const rel of SRC_FILES) {
+  for (const rel of SCRIPT_FILES) {
     addLine(`<script>/* ===== ${rel} ===== */`);
     await addFile(rel);
     addLine('</script>');
