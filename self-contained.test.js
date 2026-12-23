@@ -56,7 +56,7 @@ test('the same server exposes health, room discovery and websocket upgrade route
 test('menus keep unique controls and never put room passwords in invite links', async () => {
   const [body, main, network] = await Promise.all([
     read('src/entry/01-body.html'),
-    read('src/90-main.js'),
+    read('src/entry/main.js'),
     read('src/75-network.js')
   ]);
 

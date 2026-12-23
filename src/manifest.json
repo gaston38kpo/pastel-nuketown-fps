@@ -5,7 +5,7 @@
     "src/shared/mapspec.js",
     "src/shared/bots.js",
     "src/shared/net-protocol.js",
-    "src/10-core.js",
+    "src/core/core.js",
     "src/20-world.js",
     "src/30-physics.js",
     "src/40-weapons.js",
@@ -15,6 +15,6 @@
     "src/75-network.js",
     "src/80-ui.js",
     "src/82-settings.js",
-    "src/90-main.js"
+    "src/entry/main.js"
   ]
 }
