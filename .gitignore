@@ -2,3 +2,5 @@ node_modules/
 .build.tmp
 .env
 .context-workspace/
+.playwright-mcp/
+.atl/

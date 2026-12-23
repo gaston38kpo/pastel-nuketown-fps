@@ -5,7 +5,7 @@ const { once } = require('node:events');
 const test = require('node:test');
 const WebSocket = require('ws');
 
-const Protocol = require('./src/shared/net-protocol.js');
+const Protocol = require('../src/shared/net-protocol.js');
 
 function closeEnough(actual, expected, epsilon = 1e-12) {
   assert.ok(
@@ -99,7 +99,7 @@ async function expectNoMessage(client, predicate, timeoutMs = 100) {
 }
 
 async function startRelay(t, options = {}) {
-  const { createRelayServer } = await import('./server/server.mjs');
+  const { createRelayServer } = await import('../server/server.mjs');
   const relay = createRelayServer({
     heartbeatMs: 0,
     ...options

@@ -6,7 +6,7 @@ Thanks for wanting to make the game better. This document defines how changes ge
 
 - Run `npm run check` on a clean checkout. If it fails, fix that first or report it as a bug.
 - `index.html` is generated. Never edit it directly; edit files in `src/` and run `npm run build`.
-- The game targets modern evergreen browsers (Chrome, Firefox, Edge, Safari). No bundler: `scripts/build.mjs` (Node >= 18) concatenates `src/` into `index.html` and works on Windows, macOS and Linux.
+- The game targets modern evergreen browsers (Chrome, Firefox, Edge, Safari). No bundler: `scripts/build.mjs` (Node >= 18) concatenates the files listed in `src/manifest.json` into `index.html` and works on Windows, macOS and Linux.
 
 ## Bug reports
 
@@ -52,7 +52,7 @@ If your idea falls in one of these buckets, open an issue anyway to discuss it, 
 - One concern per PR. Do not bundle a bug fix with a refactor.
 - Run `npm run check` before pushing. CI will reject stale builds and failing tests.
 - No new dependencies without prior discussion. The dependency footprint is intentionally one package (`ws`).
-- Follow the existing code style: no comments unless explaining a non-obvious "why", UMD wrappers for shared modules, numbered file prefixes in `src/`.
+- Follow the existing code style: no comments unless explaining a non-obvious "why", UMD wrappers for shared modules, feature folders in `src/` with the order declared in `src/manifest.json`.
 
 ### What to include
 
@@ -67,42 +67,46 @@ If your idea falls in one of these buckets, open an issue anyway to discuss it, 
 - Gameplay-affecting changes (weapon stats, movement, bot behaviour) get playtested before merge, not just code-reviewed.
 - Expect at least one round of feedback. This is normal.
 
-## Protocol changes (net-protocol.js)
+## Protocol changes (src/shared/net-protocol.js)
 
-`net-protocol.js` is a **shared contract** between the client, the server, and the test suite. Changing it can break every connected player.
+`src/shared/net-protocol.js` is a **shared contract** between the client, the server, and the test suite. Changing it can break every connected player.
 
 Rules:
 
 1. **Open an RFC-style issue first.** Describe the change, why it is needed, and what breaks if old and new versions talk to each other.
 2. **Bump `VERSION`** if the change is not backwards-compatible.
-3. **Update both sides** (client in `src/75-network.js` and server in `server.mjs`) in the same PR.
-4. **Add or update tests** in `net-protocol.test.js` covering the new or changed messages.
+3. **Update both sides** (client in `src/features/network/network.js` and server in `server/server.mjs`) in the same PR.
+4. **Add or update tests** in `tests/net-protocol.test.js` covering the new or changed messages.
 5. Protocol PRs without a prior issue will be closed.
 
-The same applies to `mapspec.js` — it is consumed by the renderer, the physics engine, and the bot navigation. Structural changes need discussion first.
+The same applies to `src/shared/mapspec.js` — it is consumed by the renderer, the physics engine, and the bot navigation. Structural changes need discussion first.
 
 ## File placement
 
-New client code goes in `src/` with the correct numbered prefix so `scripts/build.mjs` picks it up in dependency order:
+Client code lives in feature folders under `src/`:
 
-| Range | Layer |
+| Folder | Layer |
 |---|---|
-| 00–09 | HTML (head, body) |
-| 10–19 | Core utilities |
-| 20–29 | World / scene |
-| 30–39 | Physics |
-| 40–49 | Weapons |
-| 50–59 | Actors / characters |
-| 60–69 | Effects |
-| 70–79 | Game logic / network |
-| 80–89 | UI |
-| 90–99 | Boot / main loop |
+| `src/entry/` | HTML shell (`00-head.html`, `01-body.html`) and `main.js` boot |
+| `src/core/` | Shared math utilities and constants |
+| `src/shared/` | Dual-runtime modules (browser bundle + Node server/tests) |
+| `src/features/world/` | Three.js scene and map geometry |
+| `src/features/physics/` | AABB collision, raycasts, movement |
+| `src/features/weapons/` | Weapon stats, viewmodel, grenade mesh |
+| `src/features/actors/` | Character models, animation |
+| `src/features/fx/` | Particles, tracers, muzzle flash, explosions |
+| `src/features/game/` | Match flow, combat, bot wiring |
+| `src/features/network/` | Multiplayer client |
+| `src/features/ui/` | HUD, killfeed, scoreboard, screens |
+| `src/features/settings/` | Settings panel, graphics presets, music player |
+| `server/` | Authoritative relay (`server.mjs`) |
+| `tests/` | `node --test` suites |
 
-If you add a new file, also add it to the `SRC_FILES` list in `scripts/build.mjs` and to the `npm run check` syntax-check command in `package.json`.
+If you add a new file, add it to the ordered `scripts` array in `src/manifest.json` (bundle load order matters: every file shares one global scope) and to the `npm run check` syntax-check command in `package.json` when it is a common syntax risk.
 
 ## Art and assets
 
-The visual identity is a soft pastel palette. The canonical colours are the CSS custom properties in `src/00-head.html`:
+The visual identity is a soft pastel palette. The canonical colours are the CSS custom properties in `src/entry/00-head.html`:
 
 ```
 --pink:#ffb7c5  --peach:#ffd3b6  --butter:#ffefa8
@@ -110,7 +114,7 @@ The visual identity is a soft pastel palette. The canonical colours are the CSS 
 --coral:#ff9aa2 --ink:#4a3f5c    --cream:#fff8f0
 ```
 
-New assets should stay within this palette. Weapon viewmodels use the `col` fields in `src/40-weapons.js` as reference.
+New assets should stay within this palette. Weapon viewmodels use the `col` fields in `src/features/weapons/weapons.js` as reference.
 
 ## Questions
 

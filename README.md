@@ -28,7 +28,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 | Networking | WebSocket via the [`ws`](https://github.com/websockets/ws) library |
 | Server | Node.js >= 18.14 (ES modules, `node:http` + `ws`) |
 | Multiplayer model | Host-authoritative relay with snapshot/event messages |
-| Build | `scripts/build.mjs` (cross-platform Node script that concatenates numbered `src/` files into `index.html`; `build.sh` is a thin POSIX wrapper) |
+| Build | `scripts/build.mjs` (cross-platform Node script that concatenates the files listed in `src/manifest.json` into `index.html`; `build.sh` is a thin POSIX wrapper) |
 | Tests | Node.js built-in test runner (`node --test`) |
 | Deployment | systemd + nginx + TLS on Ubuntu 24.04 (`deploy/provision.sh`) |
 
@@ -86,35 +86,40 @@ Press **G** to lob a grenade along your look direction. It arcs under gravity, b
 
 ## Architecture
 
-Pastel Ito uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from numbered source parts in `src/`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it).
+Pastel Ito uses a single-file client architecture. The game ships as one `index.html` assembled by `scripts/build.mjs` from the feature-foldered sources in `src/`, in the order declared by `src/manifest.json`. There is no bundler, no framework, and no build tooling beyond that single Node script (`build.sh` is a POSIX wrapper around it). The scripts are classic `<script>` blocks sharing one global scope, so the manifest order is a real dependency.
 
 ```
 src/
-  00-head.html      <head> styles and meta
-  01-body.html      HUD markup
-  10-core.js        math utilities, constants
-  20-world.js       Three.js scene, map geometry from mapspec.js
-  30-physics.js     AABB collision, raycasts, movement
-  40-weapons.js     weapon stats, viewmodel, grenade mesh
-  50-actors.js      character models, animation
-  60-fx.js          particles, tracers, muzzle flash, explosions
-  70-game.js        match flow, player control, combat, grenades, bot wiring
-  75-network.js     multiplayer client (WebSocket, interpolation, prediction)
-  80-ui.js          HUD, killfeed, scoreboard, screens
-  82-settings.js    settings panel, graphics quality presets, music player
-  90-main.js        boot, camera, render loop
+  manifest.json     ordered list of files concatenated into index.html
+  entry/
+    00-head.html    <head> styles and meta
+    01-body.html    HUD markup
+    main.js         boot, camera, render loop
+  core/
+    core.js         math utilities, constants
+  shared/           dual-runtime modules (browser + Node server)
+    mapspec.js      map geometry contract (solids, platforms, stairs, spawns)
+    bots.js         navigation mesh and bot AI (easy / normal / hard)
+    net-protocol.js wire format, message validation, protocol constants
+    bots.sim.js     headless bot simulation harness
+  features/
+    world/world.js        Three.js scene, map geometry from mapspec.js
+    physics/physics.js    AABB collision, raycasts, movement
+    weapons/weapons.js    weapon stats, viewmodel, grenade mesh
+    actors/actors.js      character models, animation
+    fx/fx.js              particles, tracers, muzzle flash, explosions
+    game/game.js          match flow, player control, combat, grenades, bot wiring
+    network/network.js    multiplayer client (WebSocket, interpolation, prediction)
+    ui/ui.js              HUD, killfeed, scoreboard, screens
+    settings/settings.js  settings panel, graphics quality presets, music player
+server/
+  server.mjs        host-authoritative WebSocket relay with rate limiting and backpressure
+tests/              node --test suites (browser bundle, protocol, rooms, bots, graphics)
+scripts/            build.mjs, clear-stale-server.mjs
+deploy/             provision.sh (relay systemd/nginx/TLS provisioning)
 ```
 
-Shared modules consumed by both the browser client and the Node.js server:
-
-| File | Purpose |
-|---|---|
-| `mapspec.js` | Map geometry contract (solids, platforms, stairs, spawns) |
-| `net-protocol.js` | Wire format, message validation, protocol constants (VERSION, MAX_PLAYERS) |
-| `bots.js` | Navigation mesh and bot AI (easy / normal / hard difficulty) |
-| `server.mjs` | Host-authoritative WebSocket relay with rate limiting and backpressure |
-
-`index.html` is a build artefact. Edit files in `src/` and the shared modules, then run `npm run build`.
+`index.html` is a build artefact. Edit files in `src/`, then run `npm run build`.
 
 ## Development
 
@@ -148,7 +153,7 @@ Any modern evergreen browser: Chrome, Firefox, Edge, and Safari. The game uses P
 No. Pastel Ito is written in vanilla JavaScript with Three.js for rendering. There is no React, no Unity, no Godot, and no bundler. The build step is a shell script that concatenates source files.
 
 **How does multiplayer networking work?**
-The server (`server.mjs`) runs a host-authoritative relay over WebSockets. Clients send sanitised input; the server broadcasts snapshots and events. The client interpolates remote players and predicts local movement. The wire format is defined in `net-protocol.js`, a shared module used by both client and server.
+The server (`server/server.mjs`) runs a host-authoritative relay over WebSockets. Clients send sanitised input; the server broadcasts snapshots and events. The client interpolates remote players and predicts local movement. The wire format is defined in `src/shared/net-protocol.js`, a shared module used by both client and server.
 
 ## Contributing
 
@@ -156,7 +161,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full contribution protocol. In sh
 
 - **Bug?** Open an issue with the bug template. Include browser, repro steps, and console output.
 - **Feature idea?** Open an issue with the feature template. Explain why it is fun and what it touches.
-- **Protocol change?** Open an RFC-style issue first. `net-protocol.js` is a shared contract; do not change it in a drive-by PR.
+- **Protocol change?** Open an RFC-style issue first. `src/shared/net-protocol.js` is a shared contract; do not change it in a drive-by PR.
 - **PR?** Run `npm run check` before pushing. One concern per PR.
 
 ## License

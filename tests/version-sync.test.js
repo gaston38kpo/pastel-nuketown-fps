@@ -5,7 +5,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 
-const read = (file) => readFile(path.join(__dirname, file), 'utf8');
+const read = (file) => readFile(path.join(__dirname, '..', file), 'utf8');
 
 test('development server restarts when protocol code changes', async () => {
   const [packageJson, cleanup] = await Promise.all([

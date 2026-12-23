@@ -6,7 +6,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 
-const read = (file) => readFile(path.join(__dirname, file), 'utf8');
+const read = (file) => readFile(path.join(__dirname, '..', file), 'utf8');
 
 test('multiplayer stays on the current application origin', async () => {
   const client = await read('src/features/network/network.js');
@@ -38,7 +38,7 @@ test('the application bundles browser assets instead of loading third-party host
 
 test('the cross-platform build check matches the committed bundle', () => {
   const output = execFileSync(process.execPath, ['scripts/build.mjs', '--check'], {
-    cwd: __dirname,
+    cwd: path.join(__dirname, '..'),
     encoding: 'utf8'
   });
   assert.match(output, /index\.html is current/);

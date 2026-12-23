@@ -28,7 +28,7 @@ body:
         - Client only (visuals, UI, effects)
         - Client + game logic (weapons, movement, bots)
         - Server / relay
-        - Wire protocol (net-protocol.js)
+        - Wire protocol (src/shared/net-protocol.js)
         - Not sure
     validations:
       required: true
