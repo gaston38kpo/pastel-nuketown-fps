@@ -6,7 +6,7 @@
     "src/shared/bots.js",
     "src/shared/net-protocol.js",
     "src/core/core.js",
-    "src/20-world.js",
+    "src/features/world/world.js",
     "src/30-physics.js",
     "src/40-weapons.js",
     "src/50-actors.js",
