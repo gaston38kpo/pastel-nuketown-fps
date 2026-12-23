@@ -4689,7 +4689,7 @@ function pickSpawn(actors, selfId) {
 const WEAPONS = [
   {
     id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
-    mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
+    mag: 30, reserve: 180, killAmmo: 30, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
     spread: 0.021, spreadMove: 0.030, adsSpread: 0.45, adsFov: 52,
     pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
@@ -4698,7 +4698,7 @@ const WEAPONS = [
   },
   {
     id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
-    mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
+    mag: 7, reserve: 42, killAmmo: 7, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
     spread: 0.075, spreadMove: 0.088, adsSpread: 0.55, adsFov: 56,
     pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
@@ -4707,7 +4707,7 @@ const WEAPONS = [
   },
   {
     id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
-    mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
+    mag: 10, reserve: 60, killAmmo: 2, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
     spread: 0.004, spreadMove: 0.030, adsSpread: 0.30, adsFov: 36,
     pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,
@@ -4716,7 +4716,7 @@ const WEAPONS = [
   },
   {
     id: 'bazooka', name: 'Bazooka de merengue', icon: '🚀',
-    mag: 1, reserve: 8, dmg: 0, headMul: 1, rpm: 75, auto: false,
+    mag: 1, reserve: 8, killAmmo: 1, dmg: 0, headMul: 1, rpm: 75, auto: false,
     spread: 0.004, spreadMove: 0.012, adsSpread: 0.25, adsFov: 58,
     pellets: 1, reload: 2.4, range: 140,
     kick: 0.075, kickRot: 0.13, speed: 0.90, rocket: true,
@@ -5933,6 +5933,7 @@ const CFG = {
   killsToWin: 25,
   respawn: 3.0,
   spawnShield: 1.6,
+  ammoRegenEvery: 2.0,
   playerSpeed: 5.9,
   sprintMul: 1.42,
   crouchMul: 0.55,
@@ -5972,7 +5973,7 @@ function makeActor(opts) {
     crouched: false, crouch: 0, slideT: 0, slideDirX: 0, slideDirZ: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
-    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
+    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, ammoRegenT: 0, reloadT: 0, fireCd: 0,
     nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
@@ -6062,7 +6063,7 @@ function respawnActor(a, instant) {
   a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
-  a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a.ammo = w.mag; a.reserve = w.reserve; a.ammoRegenT = 0; a.reloadT = 0; a.fireCd = 0;
   a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
@@ -6339,6 +6340,7 @@ function killActor(target, from) {
     from.kills++;
     from.streak++;
     from.bestStreak = Math.max(from.bestStreak, from.streak);
+    awardKillAmmo(from);
     if (from.isPlayer) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
@@ -6822,6 +6824,27 @@ function syncPlayerAmmoStore() {
   p._ammoBy[p.weapon] = { ammo: p.ammo, reserve: p.reserve };
 }
 
+/* Kills refill the current weapon's reserve (capped at its base reserve). */
+function awardKillAmmo(a) {
+  const w = WBY[a.weapon];
+  if (!w || !w.killAmmo) return;
+  const before = a.reserve;
+  a.reserve = Math.min(w.reserve, a.reserve + w.killAmmo);
+  if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
+}
+
+/* Slow passive trickle: +1 round every ammoRegenEvery seconds, up to the base reserve. */
+function stepAmmoRegen(a, dt) {
+  if (!a.alive) return;
+  const w = WBY[a.weapon];
+  if (!w || a.reserve >= w.reserve) { a.ammoRegenT = 0; return; }
+  a.ammoRegenT = (a.ammoRegenT || 0) + dt;
+  while (a.ammoRegenT >= CFG.ammoRegenEvery) {
+    a.ammoRegenT -= CFG.ammoRegenEvery;
+    a.reserve = Math.min(w.reserve, a.reserve + 1);
+  }
+}
+
 /* =====================================================================
    SIMULATION STEP  (fixed 1/60)
    ===================================================================== */
@@ -7110,9 +7133,12 @@ function stepBot(a, dt) {
 function simulate(dt) {
   G.time += dt;
   G.tick++;
-  for (const a of G.actors) if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
-  stepPlayer(G.player, dt);
   const guest = typeof netIsGuest === 'function' && netIsGuest();
+  for (const a of G.actors) {
+    if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
+    if (!guest) stepAmmoRegen(a, dt);
+  }
+  stepPlayer(G.player, dt);
   for (const a of G.actors) {
     if (a.isPlayer) continue;
     if (guest) {

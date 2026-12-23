@@ -8,6 +8,7 @@ const CFG = {
   killsToWin: 25,
   respawn: 3.0,
   spawnShield: 1.6,
+  ammoRegenEvery: 2.0,
   playerSpeed: 5.9,
   sprintMul: 1.42,
   crouchMul: 0.55,
@@ -47,7 +48,7 @@ function makeActor(opts) {
     crouched: false, crouch: 0, slideT: 0, slideDirX: 0, slideDirZ: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
-    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
+    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, ammoRegenT: 0, reloadT: 0, fireCd: 0,
     nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
@@ -137,7 +138,7 @@ function respawnActor(a, instant) {
   a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
-  a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a.ammo = w.mag; a.reserve = w.reserve; a.ammoRegenT = 0; a.reloadT = 0; a.fireCd = 0;
   a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
@@ -414,6 +415,7 @@ function killActor(target, from) {
     from.kills++;
     from.streak++;
     from.bestStreak = Math.max(from.bestStreak, from.streak);
+    awardKillAmmo(from);
     if (from.isPlayer) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
@@ -897,6 +899,27 @@ function syncPlayerAmmoStore() {
   p._ammoBy[p.weapon] = { ammo: p.ammo, reserve: p.reserve };
 }
 
+/* Kills refill the current weapon's reserve (capped at its base reserve). */
+function awardKillAmmo(a) {
+  const w = WBY[a.weapon];
+  if (!w || !w.killAmmo) return;
+  const before = a.reserve;
+  a.reserve = Math.min(w.reserve, a.reserve + w.killAmmo);
+  if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
+}
+
+/* Slow passive trickle: +1 round every ammoRegenEvery seconds, up to the base reserve. */
+function stepAmmoRegen(a, dt) {
+  if (!a.alive) return;
+  const w = WBY[a.weapon];
+  if (!w || a.reserve >= w.reserve) { a.ammoRegenT = 0; return; }
+  a.ammoRegenT = (a.ammoRegenT || 0) + dt;
+  while (a.ammoRegenT >= CFG.ammoRegenEvery) {
+    a.ammoRegenT -= CFG.ammoRegenEvery;
+    a.reserve = Math.min(w.reserve, a.reserve + 1);
+  }
+}
+
 /* =====================================================================
    SIMULATION STEP  (fixed 1/60)
    ===================================================================== */
@@ -1185,9 +1208,12 @@ function stepBot(a, dt) {
 function simulate(dt) {
   G.time += dt;
   G.tick++;
-  for (const a of G.actors) if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
-  stepPlayer(G.player, dt);
   const guest = typeof netIsGuest === 'function' && netIsGuest();
+  for (const a of G.actors) {
+    if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
+    if (!guest) stepAmmoRegen(a, dt);
+  }
+  stepPlayer(G.player, dt);
   for (const a of G.actors) {
     if (a.isPlayer) continue;
     if (guest) {

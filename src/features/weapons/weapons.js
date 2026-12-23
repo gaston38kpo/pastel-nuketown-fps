@@ -7,7 +7,7 @@
 const WEAPONS = [
   {
     id: 'smg', name: 'Subfusil de burbujas', icon: '🫧',
-    mag: 30, reserve: 180, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
+    mag: 30, reserve: 180, killAmmo: 30, dmg: 15, headMul: 1.9, rpm: 720, auto: true,
     spread: 0.021, spreadMove: 0.030, adsSpread: 0.45, adsFov: 52,
     pellets: 1, reload: 1.55, range: 90,
     kick: 0.016, kickRot: 0.030, speed: 1.0,
@@ -16,7 +16,7 @@ const WEAPONS = [
   },
   {
     id: 'shotgun', name: 'Escopeta de malvavisco', icon: '🍡',
-    mag: 7, reserve: 42, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
+    mag: 7, reserve: 42, killAmmo: 7, dmg: 13, headMul: 1.35, rpm: 95, auto: false,
     spread: 0.075, spreadMove: 0.088, adsSpread: 0.55, adsFov: 56,
     pellets: 9, reload: 2.3, range: 34,
     kick: 0.055, kickRot: 0.105, speed: 0.94,
@@ -25,7 +25,7 @@ const WEAPONS = [
   },
   {
     id: 'rifle', name: 'Rifle de piruleta', icon: '🍭',
-    mag: 10, reserve: 60, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
+    mag: 10, reserve: 60, killAmmo: 2, dmg: 52, headMul: 2.2, rpm: 165, auto: false,
     spread: 0.004, spreadMove: 0.030, adsSpread: 0.30, adsFov: 36,
     pellets: 1, reload: 1.9, range: 140,
     kick: 0.040, kickRot: 0.075, speed: 0.92,
@@ -34,7 +34,7 @@ const WEAPONS = [
   },
   {
     id: 'bazooka', name: 'Bazooka de merengue', icon: '🚀',
-    mag: 1, reserve: 8, dmg: 0, headMul: 1, rpm: 75, auto: false,
+    mag: 1, reserve: 8, killAmmo: 1, dmg: 0, headMul: 1, rpm: 75, auto: false,
     spread: 0.004, spreadMove: 0.012, adsSpread: 0.25, adsFov: 58,
     pellets: 1, reload: 2.4, range: 140,
     kick: 0.075, kickRot: 0.13, speed: 0.90, rocket: true,

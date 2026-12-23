@@ -87,6 +87,10 @@ The **Mapa de pruebas** is part of the map list for everyone and works only in l
 | 3 | LOLLIPOP | Rifle | 10 | 52 | Semi-auto, 165 RPM, 2.2x headshot |
 | 4 | MERINGUE | Bazooka | 1 | 115 (blast) | Semi-auto rocket, straight flight, 5.2 m splash radius, 2.4 s reload |
 
+### Ammo
+
+Every weapon starts with its full magazine plus reserve, and the reserve resets on respawn. During a life the reserve also recovers: each elimination adds a weapon-specific bonus to the current weapon's reserve (a full magazine for the BUBBLEGUN and MARSHMALLOW, 2 rounds for the LOLLIPOP, 1 rocket for the MERINGUE), and the reserve slowly regenerates 1 round every 2 seconds up to its starting maximum.
+
 ### Bazooka
 
 The MERINGUE fires a straight-flying rocket that explodes on the first wall or actor it touches. A direct hit deals full blast damage; nearby targets take falloff damage within a 5.2 m radius, blocked by walls (standing in your own blast hurts you at reduced damage). You carry one rocket loaded with eight in reserve. In multiplayer the host simulates every rocket and relays spawn/explosion events, so guests see the same flight path and blast.
