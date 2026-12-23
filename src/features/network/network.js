@@ -48,7 +48,7 @@ function netSocketOpen() { return NET.socket && NET.socket.readyState === WebSoc
 function netMapLabel(id) {
   if (id === 'classic') return 'Ito clásico';
   if (id === 'grande') return 'Avenida grande';
-  if (id === 'dust2') return 'de_dust2';
+  if (id === 'dust2') return 'El arenero';
   if (id === 'test') return 'Mapa de pruebas';
   return id;
 }

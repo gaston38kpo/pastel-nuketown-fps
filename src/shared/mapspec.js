@@ -13,7 +13,7 @@
      Default map "classic": x in [-30, 30], z in [-20, 20], two houses.
      Large map "grande" (?map=grande): x in [-60, 60], z in [-40, 40],
      four houses around a central crossroads.
-     Dust2 map "dust2" (?map=dust2): x in [-50, 50], z in [-50, 50],
+     Arenero map "dust2" (?map=dust2): x in [-50, 50], z in [-50, 50],
      a flat two-site arena following de_dust2's lanes and dimensions.
      y = 0 ground, 3.3 = upper floor, 6.6 = roof top
 
@@ -28,7 +28,7 @@
    ===================================================================== */
 (function (root, factory) {
   const maps = factory();
-  /* `?map=grande` loads the large town, `?map=dust2` the de_dust2 arena
+  /* `?map=grande` loads the large town, `?map=dust2` the El arenero arena
      and `?map=test` the hidden testing arena. The original classic town is
      the default. The map is chosen once at parse time because this file
      loads before the engine. */
@@ -342,17 +342,23 @@
   }
 
   /* =====================================================================
-     DUST2 MAP — a 100x100 m pastel take on de_dust2. Playable floors are
-     painted on a 2 m cell grid and the wall mass is merged into the
-     complement, so every lane, site and doorway below is the single source
-     of truth for collision, bot navigation and the renderer.
+     ARENERO MAP ("El arenero", id dust2) — a 100x100 m pastel take on
+     de_dust2. Playable floors are painted on a 2 m cell grid and the wall
+     mass is merged into the complement, so every lane, site, pasillo and
+     doorway below is the single source of truth for collision, bot
+     navigation and the renderer.
      Routes (north = -Z):
        T spawn -> Previa de oscuro -> Oscuro -> B site
+       T spawn -> Previa de oscuro -> Tubo oeste -> B site
        Oscuro <-> Oscuro bajo <-> Medio
+       Oscuro <-> Paso de oscuro <-> Medio CT
        T spawn -> Medio -> Puerta medio -> Medio CT -> Base CT
        Base CT <-> Puerta B <-> B site, Base CT <-> Rampa CT <-> A site
+       Base CT <-> Paso de B <-> B site, Base CT <-> Paso de A norte <-> A site
+       Medio CT <-> Paso de A <-> A site
        T spawn -> Previa de fondo -> Fondo/Larga -> A site
        Fondo/Larga <-> Fosa <-> A site, Fondo/Larga <-> Casita/Baranda <-> Medio
+       Medio <-> Paso de largo <-> Fondo/Larga
        Casita/Baranda <-> Subida A <-> A site
      ===================================================================== */
   function buildDust2Map() {
@@ -393,6 +399,16 @@
     carve('pit', 'Fosa', 44, 15, 48, 22, 'road');
     carve('catwalk', 'Baranda / Casita', 27, 23, 40, 26, 'road');
     carve('catwalk_a', 'Subida A', 35, 15, 39, 23, 'road');
+
+    // --- extra corridors: parallel loops and short cuts between lanes ---
+    carve('tubo_oeste', 'Tubo oeste', 1, 12, 4, 43, 'tunnel');
+    carve('tubo_oeste_boca', 'Boca del tubo', 1, 12, 5, 15, 'tunnel');
+    carve('tubo_oeste_sur', 'Boca sur del tubo', 1, 42, 6, 45, 'tunnel');
+    carve('paso_oscuro', 'Paso de oscuro', 10, 17, 23, 20, 'road');
+    carve('paso_a', 'Paso de A', 27, 12, 35, 15, 'road');
+    carve('paso_largo', 'Paso de largo', 27, 31, 40, 34, 'road');
+    carve('paso_b_norte', 'Paso de B', 18, 2, 21, 5, 'road');
+    carve('paso_a_norte', 'Paso de A norte', 31, 2, 35, 5, 'road');
 
     /* ---- wall mass = every cell not carved above, merged greedily ---- */
     const solids = [];
@@ -436,6 +452,7 @@
     box(-4, 3.0, -10, 4, 4.6, -8, 'dustroof');          // Puerta medio
     box(30, 3.0, 34, 38, 4.6, 36, 'dustroof');          // Puerta de largo
     box(22, 3.0, -4, 30, 4.6, 2, 'dustroof');           // Casita / caverna
+    box(-48, 3.0, -26, -42, 4.6, 40, 'dustroof');       // Tubo oeste
 
     /* ---- door posts ---- */
     box(-11.6, 0, -36.8, -10.4, 3.0, -35.2, 'doorpost'); // Puerta B centre post
@@ -464,6 +481,69 @@
     box(9, 0, 43.6, 12, 1.4, 46, 'crate');
     box(-44, 0, 34, -41.6, 1.3, 36.4, 'crate');         // previa de oscuro
     box(35.6, 0, 41.6, 38, 1.4, 44, 'crate');           // previa de fondo
+
+    /* ---- extra cover of every height (0.45 m barriers up to 4.6 m pillars) ---- */
+    // A site
+    box(20, 0, -33, 22.4, 0.45, -30, 'crate');          // low barrier
+    box(20, 0, -24, 22, 2.6, -20, 'crateblue');
+    box(24, 0, -39, 26, 1.4, -37, 'crate');
+    box(30, 0, -33, 32, 4.2, -31, 'sandstone');         // tall pillar
+    box(31, 0, -22.4, 34, 1.1, -20, 'crate');
+    box(35, 0, -28, 37, 1.0, -26, 'crateblue');
+    box(38, 0, -33, 40, 0.7, -31, 'crate');
+    box(41, 0, -24, 44, 3.4, -20.5, 'crate');
+    // B site
+    box(-44, 0, -32, -41.6, 0.45, -29, 'crate');
+    box(-44, 0, -27.5, -42, 2.8, -24, 'crate');
+    box(-41, 0, -38, -39, 3.2, -35, 'crate');
+    box(-30, 0, -35, -28, 4.4, -33, 'sandstone');
+    box(-24, 0, -42, -21, 0.6, -40, 'crate');
+    box(-22, 0, -44, -20, 1.1, -41, 'crate');
+    box(-19, 0, -36, -16, 2.0, -33, 'crateblue');
+    // Medio
+    box(-4, 0, 0, -2.2, 0.6, 3, 'crate');
+    box(2.2, 0, 16, 4, 2.4, 19, 'crate');
+    box(-4, 0, 22, -1.8, 4.0, 24, 'sandstone');
+    box(2, 0, 26, 4, 1.0, 28, 'crateblue');
+    box(-4, 0, 30, -2.6, 0.45, 32, 'crate');
+    // Oscuro (bajo techo: los altos son columnas que llegan al techo)
+    box(-40, 0, -20, -37.6, 0.6, -17, 'crate');
+    box(-32.4, 0, -16, -30, 2.8, -13, 'crate');
+    box(-40, 0, -2, -37.6, 3.0, -0.4, 'sandstone');     // support column
+    box(-32.4, 0, 4, -30, 1.0, 7, 'crateblue');
+    box(-40, 0, 24, -37.6, 1.8, 27, 'crate');
+    box(-36, 0, -9, -34, 0.45, -8, 'crate');
+    // Fondo / Larga
+    box(30, 0, -12, 32, 0.6, -9, 'crate');
+    box(36, 0, -8, 38, 3.0, -5, 'crate');
+    box(30, 0, 14, 32.4, 4.6, 17, 'sandstone');
+    box(36, 0, 20, 38, 1.1, 23, 'crateblue');
+    box(30, 0, 26, 32, 2.2, 29, 'crate');
+    box(36, 0, 30, 38, 0.45, 32, 'crate');
+    // Baranda / Casita y Subida A
+    box(8, 0, -4, 10, 0.6, -2.2, 'crate');
+    box(20, 0, 0.4, 22, 2.6, 2, 'crate');
+    box(26, 0, -4, 28, 1.0, -2, 'crateblue');
+    box(20, 0, -16, 22, 0.6, -13, 'crate');
+    box(26, 0, -12, 28, 2.4, -9, 'crate');
+    // Tubo oeste
+    box(-48, 0, -18, -46, 0.6, -15, 'crate');
+    box(-44, 0, -6, -42, 2.2, -3, 'crate');
+    box(-48, 0, 8, -46, 1.0, 11, 'crateblue');
+    box(-44, 0, 22, -42, 2.8, 25, 'crate');
+    // Pasillos nuevos
+    box(-24, 0, -16, -21, 0.6, -14, 'crate');           // paso de oscuro
+    box(-16, 0, -12, -13, 2.0, -10, 'crate');
+    box(-10, 0, -16, -8, 1.0, -14, 'crateblue');
+    box(8, 0, -26, 10.5, 0.6, -24, 'crate');            // paso de A
+    box(14, 0, -22, 16.5, 1.8, -20, 'crate');
+    box(10, 0, 12, 12.5, 0.6, 14, 'crate');             // paso de largo
+    box(18, 0, 16, 20.5, 2.4, 18, 'crate');
+    box(25, 0, 12, 27, 1.0, 14, 'crateblue');
+    box(-14, 0, -45, -12.2, 0.6, -43, 'crate');         // paso de B
+    box(-10, 0, -42, -8, 1.6, -40, 'crate');
+    box(12, 0, -45, 14, 0.6, -43, 'crate');             // paso de A norte
+    box(18, 0, -42, 20, 1.6, -40, 'crate');
 
     const spawns = [
       // Base T — facing north (-Z)
@@ -500,7 +580,7 @@
 
     return {
       id: 'dust2',
-      name: 'de_dust2',
+      name: 'El arenero',
       solids: solids,
       platforms: [],
       links: [],

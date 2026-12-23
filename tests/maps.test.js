@@ -68,7 +68,7 @@ test('the classic map still builds a navigable two-level grid', () => {
 test('dust2 is a 100x100 two-site arena with de_dust2 rooms and spawns', () => {
   const dust = MAP.dust2Map;
   assert.ok(dust && dust.id === 'dust2');
-  assert.equal(dust.name, 'de_dust2');
+  assert.equal(dust.name, 'El arenero');
   assert.deepEqual(dust.bounds, { minX: -50, maxX: 50, minZ: -50, maxZ: 50 });
   assert.equal(dust.levels.length, 1);
   assert.ok(dust.spawns.length >= 10);
