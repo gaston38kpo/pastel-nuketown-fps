@@ -103,11 +103,12 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #nadeRow.empty #nadeCount{color:var(--coral)}
 
 /* ---------- top-centre: match state ---------- */
-#top{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}
+#top{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:10px;align-items:stretch;max-width:calc(100vw - 16px)}
 #top .box{padding:7px 16px 8px;text-align:center;min-width:82px}
 #top .k{font-family:var(--disp);font-size:11px;letter-spacing:.16em;color:var(--ink-soft);text-transform:uppercase}
 #top .v{font-family:var(--disp);font-size:24px;font-weight:800;line-height:1;color:var(--ink)}
 #top .v.lead{color:#e0709a}
+#top .v.low{color:#e0709a}
 
 /* ---------- killfeed ---------- */
 #feed{position:absolute;right:22px;top:18px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}

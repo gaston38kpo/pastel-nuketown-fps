@@ -105,11 +105,12 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #nadeRow.empty #nadeCount{color:var(--coral)}
 
 /* ---------- top-centre: match state ---------- */
-#top{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}
+#top{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:10px;align-items:stretch;max-width:calc(100vw - 16px)}
 #top .box{padding:7px 16px 8px;text-align:center;min-width:82px}
 #top .k{font-family:var(--disp);font-size:11px;letter-spacing:.16em;color:var(--ink-soft);text-transform:uppercase}
 #top .v{font-family:var(--disp);font-size:24px;font-weight:800;line-height:1;color:var(--ink)}
 #top .v.lead{color:#e0709a}
+#top .v.low{color:#e0709a}
 
 /* ---------- killfeed ---------- */
 #feed{position:absolute;right:22px;top:18px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
@@ -385,6 +386,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
   <div id="top">
     <div class="box panel"><div class="k">Puntuación</div><div class="v" id="tScore">0</div></div>
     <div class="box panel"><div class="k">Líder</div><div class="v lead" id="tLead">—</div></div>
+    <div class="box panel"><div class="k">Tiempo</div><div class="v" id="tTime">3:00</div></div>
     <div class="box panel"><div class="k">Objetivo de victoria</div><div class="v" id="tGoal">25</div></div>
   </div>
 
@@ -431,7 +433,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
         <option value="classic">Ito clásico (2 casas)</option>
         <option value="grande">Avenida grande (4 casas, 10 jugadores)</option>
         <option value="dust2">El arenero (2 sitios, 10 jugadores)</option>
-        <option value="test">Mapa de pruebas (bots inmóviles)</option>
+        <option value="test" hidden>Mapa de pruebas (bots inmóviles)</option>
       </select>
     </label>
     <div class="menu-actions">
@@ -5931,6 +5933,7 @@ const CFG = {
   bots: 8,
   combatants: 9,
   killsToWin: 25,
+  matchTime: 180,
   respawn: 3.0,
   spawnShield: 1.6,
   ammoRegenEvery: 30.0,
@@ -5945,7 +5948,7 @@ const CFG = {
 const G = {
   actors: [], player: null, nav: null, aiOK: false, aiErr: null,
   time: 0, started: false, over: false, paused: false,
-  winner: null, frozen: false, hintT: 0,
+  winner: null, endReason: null, frozen: false, hintT: 0,
   fixedAcc: 0, tick: 0,
   nades: [], nadeSeq: 0,
   rockets: [], rocketSeq: 0
@@ -5973,7 +5976,7 @@ function makeActor(opts) {
     crouched: false, crouch: 0, slideT: 0, slideDirX: 0, slideDirZ: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
-    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, ammoRegenT: 0, reloadT: 0, fireCd: 0,
+    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
     nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
@@ -6063,7 +6066,8 @@ function respawnActor(a, instant) {
   a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
-  a.ammo = w.mag; a.reserve = w.reserve; a.ammoRegenT = 0; a.reloadT = 0; a.fireCd = 0;
+  a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a._ammoBy = {}; a._ammoRegenT = {};
   a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
@@ -6082,7 +6086,7 @@ function setupMatch() {
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
-  G.time = 0; G.tick = 0; G.over = false; G.winner = null;
+  G.time = 0; G.tick = 0; G.over = false; G.winner = null; G.endReason = null;
   G.nadeSeq = 0;
   G.rocketSeq = 0;
 
@@ -6352,13 +6356,24 @@ function killActor(target, from) {
   if (target.isPlayer) { SFX.die(); showDeadScreen(from); }
   refreshBoard();
 
-  const top = G.actors.reduce((m, a) => a.kills > m.kills ? a : m, G.actors[0]);
-  if (top.kills >= CFG.killsToWin && !G.over) endMatch(top);
+  const top = matchLeader();
+  if (top.kills >= CFG.killsToWin && !G.over) endMatch(top, 'kills');
 }
 
-function endMatch(winner) {
+function matchLeader() {
+  let top = G.actors[0];
+  for (const a of G.actors) {
+    if (a.kills > top.kills ||
+        (a.kills === top.kills && (a.deaths < top.deaths ||
+          (a.deaths === top.deaths && a.bestStreak > top.bestStreak)))) top = a;
+  }
+  return top;
+}
+
+function endMatch(winner, reason) {
   G.over = true;
   G.winner = winner;
+  G.endReason = reason === 'time' ? 'time' : 'kills';
   G.paused = false;
   document.getElementById('title').classList.add('off');
   const dead = document.getElementById('dead');
@@ -6833,15 +6848,26 @@ function awardKillAmmo(a) {
   if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
 }
 
-/* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to the base reserve. */
+/* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to
+   the base reserve. Each weapon keeps its own clock so holstered weapons keep
+   regenerating too. */
 function stepAmmoRegen(a, dt) {
   if (!a.alive) return;
-  const w = WBY[a.weapon];
-  if (!w || a.reserve >= w.reserve) { a.ammoRegenT = 0; return; }
-  a.ammoRegenT = (a.ammoRegenT || 0) + dt;
-  while (a.ammoRegenT >= CFG.ammoRegenEvery) {
-    a.ammoRegenT -= CFG.ammoRegenEvery;
-    a.reserve = Math.min(w.reserve, a.reserve + w.mag);
+  if (!a._ammoBy) a._ammoBy = {};
+  if (!a._ammoRegenT) a._ammoRegenT = {};
+  for (const w of WEAPONS) {
+    const equipped = a.weapon === w.id;
+    const entry = equipped ? null : a._ammoBy[w.id];
+    let reserve = equipped ? a.reserve : (entry ? entry.reserve : w.reserve);
+    if (reserve >= w.reserve) { a._ammoRegenT[w.id] = 0; continue; }
+    let t = (a._ammoRegenT[w.id] || 0) + dt;
+    while (t >= CFG.ammoRegenEvery) {
+      t -= CFG.ammoRegenEvery;
+      reserve = Math.min(w.reserve, reserve + w.mag);
+    }
+    a._ammoRegenT[w.id] = t;
+    if (equipped) a.reserve = reserve;
+    else if (entry) entry.reserve = reserve;
   }
 }
 
@@ -7134,6 +7160,10 @@ function simulate(dt) {
   G.time += dt;
   G.tick++;
   const guest = typeof netIsGuest === 'function' && netIsGuest();
+  if (!guest && !G.over && G.time >= CFG.matchTime) {
+    endMatch(matchLeader(), 'time');
+    return;
+  }
   for (const a of G.actors) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
     if (!guest) stepAmmoRegen(a, dt);
@@ -7193,7 +7223,7 @@ function startMatch() {
   const again = document.getElementById('again');
   again.disabled = false;
   again.textContent = 'Jugar otra vez';
-  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas');
+  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas o lidere cuando se agoten ' + Math.round(CFG.matchTime / 60) + ' minutos');
   requestLock();
 }
 </script>
@@ -8470,7 +8500,7 @@ function netOnAuthoritativeRocketBoom(r, x, y, z) {
 }
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
-  netSendEvent('match-over', { winner: netActorId(winner) });
+  netSendEvent('match-over', { winner: netActorId(winner), reason: G.endReason || 'kills' });
   /* The winning simulation tick may be the last tick of the round. Send its
      state and queued events immediately, before telling the relay the room is
      back between rounds. WebSocket ordering makes this terminal update exact. */
@@ -8544,16 +8574,19 @@ function netValidEvent(e) {
     return Number.isSafeInteger(e.rid) && e.rid >= 1 && e.rid <= 1000000000 &&
       netEventPoint(e.at);
   }
-  return e.kind === 'match-over' && netKnownActor(e.winner);
+  return e.kind === 'match-over' && netKnownActor(e.winner) &&
+    (e.reason === undefined || e.reason === null ||
+      e.reason === 'kills' || e.reason === 'time');
 }
 
-function netShowRemoteMatchOver(winnerId) {
+function netShowRemoteMatchOver(winnerId, reason) {
   if (!G.started) return;
   const winner = G.actors.find(actor => actor.netId === winnerId);
   if (!winner) return;
   const first = !G.over;
   G.over = true;
   G.winner = winner;
+  G.endReason = reason || G.endReason || 'kills';
   G.paused = false;
   document.getElementById('title').classList.add('off');
   const dead = document.getElementById('dead');
@@ -8618,7 +8651,7 @@ function netApplyEvent(e) {
   } else if (e.kind === 'rocket-boom') {
     detonateGhostRocket(e.rid, e.at);
   } else if (e.kind === 'match-over') {
-    netShowRemoteMatchOver(e.winner);
+    netShowRemoteMatchOver(e.winner, e.reason || null);
   }
 }
 
@@ -8633,6 +8666,8 @@ function initTestTools() {
   const countSel = document.getElementById('testCount');
   const createBots = document.getElementById('createBotCount');
   const play = document.getElementById('play');
+  const mapSelect = document.getElementById('mapSelect');
+  const testMapOption = mapSelect ? mapSelect.querySelector('option[value="test"]') : null;
   if (staticBox) staticBox.checked = TEST_CFG.staticBots;
   if (countSel) countSel.value = String(TEST_CFG.botCount);
 
@@ -8651,6 +8686,10 @@ function initTestTools() {
     const active = isTestUserName(name.value);
     TEST_USER = active;
     tools.hidden = !active;
+    if (testMapOption) {
+      testMapOption.hidden = !active;
+      testMapOption.disabled = !active;
+    }
     if (play) play.classList.toggle('bot-match-locked', !active);
     if (createBots) {
       const field = createBots.closest('.room-field');
@@ -8841,7 +8880,7 @@ const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');
 const elReload = $('reloading'), elSlots = $('wslots').children;
 const elNadeRow = $('nadeRow'), elNadeCount = $('nadeCount');
-const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
+const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal'), elTime = $('tTime');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
@@ -8881,6 +8920,11 @@ function updateHUD() {
 
   elScore.textContent = String(p.kills);
   elGoal.textContent = String(CFG.killsToWin);
+  if (elTime) {
+    const left = Math.max(0, Math.ceil(CFG.matchTime - G.time));
+    elTime.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    elTime.classList.toggle('low', left <= 10);
+  }
   let lead = G.actors[0];
   for (const a of G.actors) if (a.kills > lead.kills) lead = a;
   elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
@@ -9045,7 +9089,8 @@ function showOverScreen(winner) {
   const rows = G.actors.slice().sort((a, b) => b.kills - a.kills);
   const place = rows.indexOf(G.player) + 1;
   $('overBig').textContent = winner.isPlayer ? '¡Ganaste!' : (winner.name + ' gana');
-  $('overRank').textContent = 'Tu puesto: ' + place + ' / ' + rows.length +
+  $('overRank').textContent = (G.endReason === 'time' ? '¡Se acabó el tiempo!  ·  ' : '') +
+    'Tu puesto: ' + place + ' / ' + rows.length +
     '  ·  ' + G.player.kills + ' bajas / ' + G.player.deaths + ' muertes  ·  Mejor racha ' + G.player.bestStreak;
   refreshBoard();
   const over = $('over');

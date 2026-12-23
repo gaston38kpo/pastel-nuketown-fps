@@ -6,6 +6,7 @@ const CFG = {
   bots: 8,
   combatants: 9,
   killsToWin: 25,
+  matchTime: 180,
   respawn: 3.0,
   spawnShield: 1.6,
   ammoRegenEvery: 30.0,
@@ -20,7 +21,7 @@ const CFG = {
 const G = {
   actors: [], player: null, nav: null, aiOK: false, aiErr: null,
   time: 0, started: false, over: false, paused: false,
-  winner: null, frozen: false, hintT: 0,
+  winner: null, endReason: null, frozen: false, hintT: 0,
   fixedAcc: 0, tick: 0,
   nades: [], nadeSeq: 0,
   rockets: [], rocketSeq: 0
@@ -48,7 +49,7 @@ function makeActor(opts) {
     crouched: false, crouch: 0, slideT: 0, slideDirX: 0, slideDirZ: 0,
     health: 100, maxHealth: 100, alive: true,
     deathT: 0, deathDir: 1, spawnT: 0, respawnT: 0,
-    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, ammoRegenT: 0, reloadT: 0, fireCd: 0,
+    weapon: opts.weapon || 'smg', ammo: 0, reserve: 0, reloadT: 0, fireCd: 0,
     nades: GRENADE.carry, nadeCd: 0,
     kills: 0, deaths: 0, streak: 0, bestStreak: 0,
     onGround: false, stepPhase: 0,
@@ -138,7 +139,8 @@ function respawnActor(a, instant) {
   a.shield = a.static ? 0 : CFG.spawnShield;
   a.streak = 0;
   const w = WBY[a.weapon];
-  a.ammo = w.mag; a.reserve = w.reserve; a.ammoRegenT = 0; a.reloadT = 0; a.fireCd = 0;
+  a.ammo = w.mag; a.reserve = w.reserve; a.reloadT = 0; a.fireCd = 0;
+  a._ammoBy = {}; a._ammoRegenT = {};
   a.nades = GRENADE.carry; a.nadeCd = 0;
   if (a.brain && G.aiOK && AI.resetBrain) { try { AI.resetBrain(a.brain); } catch (e) {} }
   if (a.char) { a.char.root.visible = true; a.char.root.scale.setScalar(0.001); }
@@ -157,7 +159,7 @@ function setupMatch() {
   for (const a of G.actors) disposeActorVisuals(a);
   G.actors.length = 0;
   _nextId = 1;
-  G.time = 0; G.tick = 0; G.over = false; G.winner = null;
+  G.time = 0; G.tick = 0; G.over = false; G.winner = null; G.endReason = null;
   G.nadeSeq = 0;
   G.rocketSeq = 0;
 
@@ -427,13 +429,24 @@ function killActor(target, from) {
   if (target.isPlayer) { SFX.die(); showDeadScreen(from); }
   refreshBoard();
 
-  const top = G.actors.reduce((m, a) => a.kills > m.kills ? a : m, G.actors[0]);
-  if (top.kills >= CFG.killsToWin && !G.over) endMatch(top);
+  const top = matchLeader();
+  if (top.kills >= CFG.killsToWin && !G.over) endMatch(top, 'kills');
 }
 
-function endMatch(winner) {
+function matchLeader() {
+  let top = G.actors[0];
+  for (const a of G.actors) {
+    if (a.kills > top.kills ||
+        (a.kills === top.kills && (a.deaths < top.deaths ||
+          (a.deaths === top.deaths && a.bestStreak > top.bestStreak)))) top = a;
+  }
+  return top;
+}
+
+function endMatch(winner, reason) {
   G.over = true;
   G.winner = winner;
+  G.endReason = reason === 'time' ? 'time' : 'kills';
   G.paused = false;
   document.getElementById('title').classList.add('off');
   const dead = document.getElementById('dead');
@@ -908,15 +921,26 @@ function awardKillAmmo(a) {
   if (a.isPlayer && a.reserve !== before) syncPlayerAmmoStore();
 }
 
-/* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to the base reserve. */
+/* Slow passive refill: one full magazine every ammoRegenEvery seconds, up to
+   the base reserve. Each weapon keeps its own clock so holstered weapons keep
+   regenerating too. */
 function stepAmmoRegen(a, dt) {
   if (!a.alive) return;
-  const w = WBY[a.weapon];
-  if (!w || a.reserve >= w.reserve) { a.ammoRegenT = 0; return; }
-  a.ammoRegenT = (a.ammoRegenT || 0) + dt;
-  while (a.ammoRegenT >= CFG.ammoRegenEvery) {
-    a.ammoRegenT -= CFG.ammoRegenEvery;
-    a.reserve = Math.min(w.reserve, a.reserve + w.mag);
+  if (!a._ammoBy) a._ammoBy = {};
+  if (!a._ammoRegenT) a._ammoRegenT = {};
+  for (const w of WEAPONS) {
+    const equipped = a.weapon === w.id;
+    const entry = equipped ? null : a._ammoBy[w.id];
+    let reserve = equipped ? a.reserve : (entry ? entry.reserve : w.reserve);
+    if (reserve >= w.reserve) { a._ammoRegenT[w.id] = 0; continue; }
+    let t = (a._ammoRegenT[w.id] || 0) + dt;
+    while (t >= CFG.ammoRegenEvery) {
+      t -= CFG.ammoRegenEvery;
+      reserve = Math.min(w.reserve, reserve + w.mag);
+    }
+    a._ammoRegenT[w.id] = t;
+    if (equipped) a.reserve = reserve;
+    else if (entry) entry.reserve = reserve;
   }
 }
 
@@ -1209,6 +1233,10 @@ function simulate(dt) {
   G.time += dt;
   G.tick++;
   const guest = typeof netIsGuest === 'function' && netIsGuest();
+  if (!guest && !G.over && G.time >= CFG.matchTime) {
+    endMatch(matchLeader(), 'time');
+    return;
+  }
   for (const a of G.actors) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
     if (!guest) stepAmmoRegen(a, dt);
@@ -1268,6 +1296,6 @@ function startMatch() {
   const again = document.getElementById('again');
   again.disabled = false;
   again.textContent = 'Jugar otra vez';
-  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas');
+  showHint('Gana quien logre primero ' + CFG.killsToWin + ' bajas o lidere cuando se agoten ' + Math.round(CFG.matchTime / 60) + ' minutos');
   requestLock();
 }

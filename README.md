@@ -17,7 +17,7 @@ Pastel Ito is a free-to-play first-person shooter (FPS) game that runs entirely 
 - **Grenades** — press G to throw a bouncing, fused pastel grenade with radius damage (2 per life, refilled on respawn); throws and explosions are synced in multiplayer
 - **LAN play** — the relay accepts any origin by default, so players on a local network can join without configuration
 - **Single-file build** — the entire client compiles to one `index.html` via a Node.js script that runs on Windows, macOS and Linux; no bundler, no framework
-- **First to 25 kills** — free-for-all match format with respawns, spawn shields, killfeed, and a live scoreboard
+- **First to 25 kills or 3 minutes** — free-for-all match format with respawns, spawn shields, killfeed, a live scoreboard and a 3-minute countdown; when time runs out the current leader wins and players can immediately replay in the same room
 
 ## Tech stack
 
@@ -57,7 +57,7 @@ Online rooms keep the host's chosen map. It is shown in the create-room panel, l
 
 ### Testing map and usertesting mode
 
-The **Mapa de pruebas** is part of the map list for everyone and works only in local matches; its bots never move. Type `usertesting` as the player name (case-insensitive) to reveal a **Modo pruebas** panel where you can choose 0–10 bots and whether they are immobile target dummies or normal AI bots. Those settings apply to solo matches on any map, including the testing map. Only `usertesting` can start a local **Partida con bots** or create/configure multiplayer rooms with bots; other players can create and join human-only rooms, and cannot launch local bot matches (including the testing map).
+The **Mapa de pruebas** is hidden from the map list and only appears for `usertesting`; it works only in local matches and its bots never move. Type `usertesting` as the player name (case-insensitive) to reveal a **Modo pruebas** panel where you can choose 0–10 bots and whether they are immobile target dummies or normal AI bots. Those settings apply to solo matches on any map, including the testing map. Only `usertesting` can start a local **Partida con bots** or create/configure multiplayer rooms with bots; other players can create and join human-only rooms, and cannot launch local bot matches (including the testing map).
 
 ## Controls
 
@@ -89,7 +89,7 @@ The **Mapa de pruebas** is part of the map list for everyone and works only in l
 
 ### Ammo
 
-Every weapon starts with its full magazine plus reserve, and the reserve resets on respawn. During a life the reserve also recovers: each elimination adds a weapon-specific bonus to the current weapon's reserve (a full magazine for the BUBBLEGUN and MARSHMALLOW, 2 rounds for the LOLLIPOP, 1 rocket for the MERINGUE), and the reserve slowly regenerates one full magazine every 30 seconds up to its starting maximum.
+Every weapon starts with its full magazine plus reserve, and the reserve resets on respawn. During a life the reserve also recovers: each elimination adds a weapon-specific bonus to the current weapon's reserve (a full magazine for the BUBBLEGUN and MARSHMALLOW, 2 rounds for the LOLLIPOP, 1 rocket for the MERINGUE), and each weapon's reserve slowly regenerates one full magazine every 30 seconds (whether equipped or holstered) up to its starting maximum.
 
 ### Bazooka
 

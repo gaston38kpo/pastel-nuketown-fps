@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const elHp = $('hpbar'), elHpN = $('hpnum'), elAmmo = $('acount'), elWName = $('wname');
 const elReload = $('reloading'), elSlots = $('wslots').children;
 const elNadeRow = $('nadeRow'), elNadeCount = $('nadeCount');
-const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal');
+const elScore = $('tScore'), elLead = $('tLead'), elGoal = $('tGoal'), elTime = $('tTime');
 const elFeed = $('feed'), elHint = $('hint'), elBoard = $('board'), elBoardBody = $('boardBody');
 const elHitmark = $('hitmark'), elDmg = $('dmg'), elHeal = $('heal');
 const elCross = { u: $('cU'), d: $('cD'), l: $('cL'), r: $('cR') };
@@ -45,6 +45,11 @@ function updateHUD() {
 
   elScore.textContent = String(p.kills);
   elGoal.textContent = String(CFG.killsToWin);
+  if (elTime) {
+    const left = Math.max(0, Math.ceil(CFG.matchTime - G.time));
+    elTime.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    elTime.classList.toggle('low', left <= 10);
+  }
   let lead = G.actors[0];
   for (const a of G.actors) if (a.kills > lead.kills) lead = a;
   elLead.textContent = lead.kills > 0 ? (lead.isPlayer ? 'Tú' : lead.name) : '—';
@@ -209,7 +214,8 @@ function showOverScreen(winner) {
   const rows = G.actors.slice().sort((a, b) => b.kills - a.kills);
   const place = rows.indexOf(G.player) + 1;
   $('overBig').textContent = winner.isPlayer ? '¡Ganaste!' : (winner.name + ' gana');
-  $('overRank').textContent = 'Tu puesto: ' + place + ' / ' + rows.length +
+  $('overRank').textContent = (G.endReason === 'time' ? '¡Se acabó el tiempo!  ·  ' : '') +
+    'Tu puesto: ' + place + ' / ' + rows.length +
     '  ·  ' + G.player.kills + ' bajas / ' + G.player.deaths + ' muertes  ·  Mejor racha ' + G.player.bestStreak;
   refreshBoard();
   const over = $('over');

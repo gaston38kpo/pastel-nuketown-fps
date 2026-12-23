@@ -1270,7 +1270,7 @@ function netOnAuthoritativeRocketBoom(r, x, y, z) {
 }
 function netOnAuthoritativeMatchOver(winner) {
   if (!netIsHost() || NET.phase !== 'playing') return;
-  netSendEvent('match-over', { winner: netActorId(winner) });
+  netSendEvent('match-over', { winner: netActorId(winner), reason: G.endReason || 'kills' });
   /* The winning simulation tick may be the last tick of the round. Send its
      state and queued events immediately, before telling the relay the room is
      back between rounds. WebSocket ordering makes this terminal update exact. */
@@ -1344,16 +1344,19 @@ function netValidEvent(e) {
     return Number.isSafeInteger(e.rid) && e.rid >= 1 && e.rid <= 1000000000 &&
       netEventPoint(e.at);
   }
-  return e.kind === 'match-over' && netKnownActor(e.winner);
+  return e.kind === 'match-over' && netKnownActor(e.winner) &&
+    (e.reason === undefined || e.reason === null ||
+      e.reason === 'kills' || e.reason === 'time');
 }
 
-function netShowRemoteMatchOver(winnerId) {
+function netShowRemoteMatchOver(winnerId, reason) {
   if (!G.started) return;
   const winner = G.actors.find(actor => actor.netId === winnerId);
   if (!winner) return;
   const first = !G.over;
   G.over = true;
   G.winner = winner;
+  G.endReason = reason || G.endReason || 'kills';
   G.paused = false;
   document.getElementById('title').classList.add('off');
   const dead = document.getElementById('dead');
@@ -1418,7 +1421,7 @@ function netApplyEvent(e) {
   } else if (e.kind === 'rocket-boom') {
     detonateGhostRocket(e.rid, e.at);
   } else if (e.kind === 'match-over') {
-    netShowRemoteMatchOver(e.winner);
+    netShowRemoteMatchOver(e.winner, e.reason || null);
   }
 }
 
@@ -1433,6 +1436,8 @@ function initTestTools() {
   const countSel = document.getElementById('testCount');
   const createBots = document.getElementById('createBotCount');
   const play = document.getElementById('play');
+  const mapSelect = document.getElementById('mapSelect');
+  const testMapOption = mapSelect ? mapSelect.querySelector('option[value="test"]') : null;
   if (staticBox) staticBox.checked = TEST_CFG.staticBots;
   if (countSel) countSel.value = String(TEST_CFG.botCount);
 
@@ -1451,6 +1456,10 @@ function initTestTools() {
     const active = isTestUserName(name.value);
     TEST_USER = active;
     tools.hidden = !active;
+    if (testMapOption) {
+      testMapOption.hidden = !active;
+      testMapOption.disabled = !active;
+    }
     if (play) play.classList.toggle('bot-match-locked', !active);
     if (createBots) {
       const field = createBots.closest('.room-field');

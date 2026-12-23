@@ -76,7 +76,7 @@ test('menus keep unique controls and never put room passwords in invite links', 
   assert.doesNotMatch(inviteBlock, /password/i);
 });
 
-test('the testing map is public in the map list and bot matches stay gated to usertesting', async () => {
+test('the testing map stays hidden in the map list and bot matches stay gated to usertesting', async () => {
   const [body, head, network] = await Promise.all([
     read('src/entry/01-body.html'),
     read('src/entry/00-head.html'),
@@ -87,15 +87,17 @@ test('the testing map is public in the map list and bot matches stay gated to us
   const selectEnd = body.indexOf('</select>', selectStart);
   const mapSelect = body.slice(selectStart, selectEnd);
   assert.ok(selectStart >= 0 && selectEnd > selectStart);
-  for (const map of ['classic', 'grande', 'dust2', 'test']) {
+  for (const map of ['classic', 'grande', 'dust2']) {
     assert.match(mapSelect, new RegExp(`<option value="${map}"`));
   }
+  assert.match(mapSelect, /<option value="test" hidden>/);
   assert.doesNotMatch(body, /id="testMapToggle"/);
 
   assert.match(head, /#menu:not\(\.pause\) #play\.bot-match-locked\{display:none\}/);
   assert.match(head, /#menu\.local-only-map \.menu-row,#menu\.local-only-map \.rooms\{display:none\}/);
   assert.match(network, /bots: isTestUserName\(name\) \?/);
   assert.match(network, /TEST_USER = active/);
+  assert.match(network, /testMapOption\.hidden = !active/);
 });
 
 test('room creation settings open only after choosing create room', async () => {
