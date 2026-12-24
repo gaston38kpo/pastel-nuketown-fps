@@ -7336,6 +7336,10 @@ const NET_INTERP_DELAY = (NETP && NETP.INTERP_DELAY) || 0.1;
 const NET_SNAPSHOT_INTERVAL = 1 / 30;
 const NET_PING_INTERVAL = 1000;
 const NET_HISTORY_TICKS = 72;
+/* Max guest inputs the host may hold before applying them. Arrival jitter
+   makes the FIFO grow on every hiccup; since one input is consumed per tick
+   it never drains by itself, so the backlog is capped to a few ticks. */
+const NET_INPUT_BACKLOG = 3;
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -8082,7 +8086,8 @@ function netHandleWire(raw) {
     const checked = NETP.sanitizeInput(msg, a.lastInputSeq);
     if (!checked.ok) return;
     a.inputQueue.push(checked.value);
-    if (a.inputQueue.length > 90) a.inputQueue.splice(0, a.inputQueue.length - 90);
+    if (a.inputQueue.length > NET_INPUT_BACKLOG)
+      a.inputQueue.splice(0, a.inputQueue.length - NET_INPUT_BACKLOG);
     a.lastInputSeq = checked.value.seq;
     a.netInputAt = G.time;
     a.netRtt = checked.value.rtt;
@@ -8430,7 +8435,11 @@ function netRecordHistory() {
 function netLagCompRewindTime(a) {
   if (!netIsHost() || !a) return null;
   const rtt = clamp(Number.isFinite(a.netRtt) ? a.netRtt : 0, 0, NETP.MAX_INPUT_RTT_MS);
-  return G.time - rtt / 1000 - NET_INTERP_DELAY;
+  /* Records waiting in the input FIFO reach the host later than their send
+     time implies, so subtract that backlog from the rewind target too. */
+  const tick = typeof FIXED === 'number' ? FIXED : 1 / 60;
+  const backlog = (a.inputQueue ? a.inputQueue.length : 0) * tick;
+  return G.time - rtt / 1000 - NET_INTERP_DELAY - backlog;
 }
 
 function netRewindActors(time, ignoreId) {
