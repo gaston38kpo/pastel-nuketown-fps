@@ -14,8 +14,13 @@
   : (typeof self !== 'undefined' ? self : this), function () {
   'use strict';
 
-  var VERSION = 8;
+  var VERSION = 9;
   var MAX_PLAYERS = 10;
+  /* Seconds of snapshot history the guests render behind the newest state. It
+     absorbs arrival jitter and gives the host a fixed window for lag
+     compensation: a shot is resolved against the world as the shooter saw it. */
+  var INTERP_DELAY = 0.1;
+  var MAX_INPUT_RTT_MS = 2000;
   var MAP_IDS = Object.freeze(['classic', 'grande', 'dust2']);
   var DEFAULT_MAP_ID = 'classic';
   var TEST_USER_NAME = 'usertesting';
@@ -298,8 +303,14 @@
     if (!Number.isSafeInteger(message.fireSeq) || message.fireSeq < 0 ||
         !Number.isSafeInteger(message.reloadSeq) || message.reloadSeq < 0 ||
         (message.nadeSeq !== undefined &&
-         (!Number.isSafeInteger(message.nadeSeq) || message.nadeSeq < 0))) {
+         (!Number.isSafeInteger(message.nadeSeq) || message.nadeSeq < 0)) ||
+        (message.slideSeq !== undefined &&
+         (!Number.isSafeInteger(message.slideSeq) || message.slideSeq < 0))) {
       return result(false, null, 'action counters must be non-negative safe integers');
+    }
+    if (message.rtt !== undefined &&
+        (!isFiniteNumber(message.rtt) || message.rtt < 0 || message.rtt > MAX_INPUT_RTT_MS)) {
+      return result(false, null, 'rtt must be a finite number of milliseconds');
     }
 
     return result(true, {
@@ -319,7 +330,9 @@
       pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),
       weapon: message.weapon,
       reloadSeq: message.reloadSeq,
-      nadeSeq: message.nadeSeq === undefined ? 0 : message.nadeSeq
+      nadeSeq: message.nadeSeq === undefined ? 0 : message.nadeSeq,
+      slideSeq: message.slideSeq === undefined ? 0 : message.slideSeq,
+      rtt: message.rtt === undefined ? 0 : message.rtt
     }, null);
   }
 
@@ -425,6 +438,8 @@
     MAX_ROOM_LIST: MAX_ROOM_LIST,
     ALLOWED_WEAPONS: ALLOWED_WEAPONS,
     MAX_PITCH: MAX_PITCH,
+    INTERP_DELAY: INTERP_DELAY,
+    MAX_INPUT_RTT_MS: MAX_INPUT_RTT_MS,
     normalizeRoomCode: normalizeRoomCode,
     cleanPlayerName: cleanPlayerName,
     cleanRoomName: cleanRoomName,

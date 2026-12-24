@@ -124,7 +124,7 @@ src/
     actors/actors.js      character models, animation
     fx/fx.js              particles, tracers, muzzle flash, explosions
     game/game.js          match flow, player control, combat, grenades, bot wiring
-    network/network.js    multiplayer client (WebSocket, interpolation, prediction)
+    network/network.js    multiplayer client (WebSocket, interpolation, prediction, reconciliation, lag compensation)
     ui/ui.js              HUD, killfeed, scoreboard, screens
     settings/settings.js  settings panel, graphics quality presets, music player
 server/
@@ -168,7 +168,7 @@ Any modern evergreen browser: Chrome, Firefox, Edge, and Safari. The game uses P
 No. Pastel Ito is written in vanilla JavaScript with Three.js for rendering. There is no React, no Unity, no Godot, and no bundler. The build step is a shell script that concatenates source files.
 
 **How does multiplayer networking work?**
-The server (`server/server.mjs`) runs a host-authoritative relay over WebSockets. Clients send sanitised input; the server broadcasts snapshots and events. The client interpolates remote players and predicts local movement. The wire format is defined in `src/shared/net-protocol.js`, a shared module used by both client and server.
+The server (`server/server.mjs`) runs a host-authoritative relay over WebSockets. Guests send sanitised, sequenced input at 60 Hz; the host simulates the round and publishes 30 Hz snapshots and events. Remote players are rendered through a 100 ms interpolation buffer on a host-clock timeline, so motion stays smooth under jitter. Guests predict their own movement and reconcile against the host's authoritative state by replaying every input the host has not acknowledged yet. Guest shots are resolved with host-side lag compensation: targets are rewound by the guest's measured round-trip time plus the interpolation delay, so they hit what the shooter saw. The wire format is defined in `src/shared/net-protocol.js`, a shared module used by both client and server.
 
 ## Contributing
 

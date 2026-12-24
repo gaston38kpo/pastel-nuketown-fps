@@ -564,6 +564,53 @@ export function createRelayServer(options = {}) {
       return;
     }
 
+    /* Round-trip probe between a guest and the host. The host needs the
+       guest's RTT to rewind targets for lag compensation, and browsers cannot
+       read the WebSocket protocol ping/pong, so it is an app message. */
+    if (message.t === 'ping') {
+      if (peer.role !== 'guest') {
+        sendError(peer, 'guest-only', 'Only guests send pings.');
+        return;
+      }
+      if (!peer.room.started || message.round !== peer.room.round) return;
+      if (!Number.isSafeInteger(message.id) || message.id < 1 ||
+          typeof message.at !== 'number' || !Number.isFinite(message.at)) {
+        sendError(peer, 'invalid-ping', 'Invalid ping.');
+        return;
+      }
+      send(peer.room.host, {
+        t: 'ping',
+        v: Protocol.VERSION,
+        round: peer.room.round,
+        id: message.id,
+        at: message.at,
+        from: peer.id
+      });
+      return;
+    }
+
+    if (message.t === 'pong') {
+      if (peer.role !== 'host') {
+        sendError(peer, 'host-only', 'Only the host answers pings.');
+        return;
+      }
+      if (!peer.room.started || message.round !== peer.room.round) return;
+      if (!Number.isSafeInteger(message.id) || message.id < 1 ||
+          typeof message.at !== 'number' || !Number.isFinite(message.at) ||
+          typeof message.to !== 'string') return;
+      const target = peer.room.members.get(message.to);
+      if (!target || target.role !== 'guest') return;
+      send(target, {
+        t: 'pong',
+        v: Protocol.VERSION,
+        round: peer.room.round,
+        id: message.id,
+        at: message.at,
+        from: peer.id
+      });
+      return;
+    }
+
     if (RELAY_TYPES.has(message.t)) {
       if (peer.role !== 'host') {
         sendError(peer, 'host-only', 'Only the host can send match state.');

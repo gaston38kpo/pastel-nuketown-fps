@@ -288,7 +288,7 @@ function finishReload(a) {
   if (a.isPlayer) SFX.reloadDone(); else SFX.reloadDone(a.pos.x, a.pos.y + 1.2, a.pos.z);
 }
 
-function fireWeapon(a) {
+function fireWeapon(a, rewindTime) {
   const w = WBY[a.weapon];
   const visualOnly = a.isPlayer && typeof netIsGuest === 'function' && netIsGuest();
   if (a.fireCd > 0 || a.reloadT > 0 || !a.alive) return false;
@@ -315,7 +315,16 @@ function fireWeapon(a) {
     mx = p.x; my = p.y; mz = p.z;
   }
 
+  /* A guest shoots at the world it was shown, not at the host's present:
+     rewind other actors to the shooter's view time for this trace. */
+  let rewound = null;
+  if (!visualOnly && !w.rocket && Number.isFinite(rewindTime) &&
+      typeof netRewindActors === 'function') {
+    rewound = netRewindActors(rewindTime, a.id);
+  }
+
   const shotLines = [];
+  const actorHits = [];
   if (w.rocket) {
     if (!visualOnly) spawnRocket(a, spread);
   } else {
@@ -335,9 +344,16 @@ function fireWeapon(a) {
 
       if (!hit) continue;
       if (hit.kind === 'actor') {
-        const dmg = w.dmg * (hit.head ? w.headMul : 1);
-        if (!visualOnly) applyDamage(hit.actor, dmg, a, hit.head, endX, endY, endZ);
-        fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
+        if (visualOnly) {
+          fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'actor');
+        } else {
+          /* Damage waits until the rewind is restored so kill processing (and a
+             possible end-of-match snapshot) sees the host's real present. */
+          actorHits.push({
+            actor: hit.actor, head: hit.head, dmg: w.dmg * (hit.head ? w.headMul : 1),
+            x: endX, y: endY, z: endZ, nx: hit.nx, ny: hit.ny, nz: hit.nz
+          });
+        }
       } else if (hit.kind === 'mannequin') {
         hit.obj.userData.spin += rand(3, 7) * (rng() < 0.5 ? -1 : 1);
         hit.obj.userData.lean = Math.min(1.2, hit.obj.userData.lean + 0.4);
@@ -347,6 +363,12 @@ function fireWeapon(a) {
         fxImpact(endX, endY, endZ, hit.nx, hit.ny, hit.nz, 'map');
       }
     }
+  }
+  if (rewound && typeof netRestoreActors === 'function') netRestoreActors(rewound);
+  for (let i = 0; i < actorHits.length; i++) {
+    const h = actorHits[i];
+    applyDamage(h.actor, h.dmg, a, h.head, h.x, h.y, h.z);
+    fxImpact(h.x, h.y, h.z, h.nx, h.ny, h.nz, 'actor');
   }
 
   if (a.isPlayer) {
@@ -809,7 +831,7 @@ function stepGrenades(dt) {
 const KEY = {};
 const IN = {
   lookDX: 0, lookDY: 0, firing: false, aiming: false, sprinting: false, locked: false,
-  fireSeq: 0, reloadSeq: 0, nadeSeq: 0, nadeReq: false,
+  fireSeq: 0, reloadSeq: 0, nadeSeq: 0, slideSeq: 0, nadeReq: false,
   slideReq: false, lastCPressAt: -Infinity
 };
 let mouseSens = 0.0021;
@@ -829,6 +851,7 @@ function initInput() {
       if (now - IN.lastCPressAt <= SLIDE.doubleTap * 1000) {
         IN.lastCPressAt = -Infinity;
         IN.slideReq = true;
+        IN.slideSeq++;
       } else IN.lastCPressAt = now;
     }
     if (e.code === 'Digit1') switchWeapon('smg');
@@ -958,53 +981,65 @@ function stepAmmoRegen(a, dt) {
 /* =====================================================================
    SIMULATION STEP  (fixed 1/60)
    ===================================================================== */
-function stepPlayer(a, dt) {
-  a.aimYaw = a.yaw; a.aimPitch = a.pitch;
-  if (!a.alive) {
-    a.ads = false;
-    a.slideT = 0;
-    IN.slideReq = false;
-    IN.nadeReq = false;
-    if (typeof netIsGuest === 'function' && netIsGuest()) return;
-    a.respawnT -= dt;
-    if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
-    return;
-  }
+
+/* Reads the live controls once per fixed tick. Local simulation, the host's
+   copy of a guest and prediction replay all consume this same input shape. */
+function samplePlayerInput() {
   const acceptsInput = !G.paused;
-  const fwd = acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0;
-  const str = acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0;
-  if (acceptsInput && IN.slideReq) {
-    IN.slideReq = false;
-    if (a.onGround) {
-      const sy0 = Math.sin(a.yaw), cy0 = Math.cos(a.yaw);
-      let dx = sy0 * fwd - cy0 * str;
-      let dz = cy0 * fwd + sy0 * str;
-      const dl = Math.hypot(dx, dz);
-      if (dl > 1e-4) { dx /= dl; dz /= dl; }
-      else { dx = sy0; dz = cy0; }
-      a.slideT = SLIDE.time;
-      a.slideDirX = dx; a.slideDirZ = dz;
-    }
+  const it = {
+    fwd: acceptsInput ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0,
+    strafe: acceptsInput ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0,
+    jump: acceptsInput && !!KEY.Space,
+    sprint: acceptsInput && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
+    crouch: acceptsInput && !!KEY.KeyC,
+    fire: acceptsInput && !!IN.firing,
+    aim: acceptsInput && !!IN.aiming,
+    slide: acceptsInput && !!IN.slideReq,
+    yaw: G.player ? G.player.yaw : 0,
+    pitch: G.player ? G.player.pitch : 0,
+    weapon: G.player ? G.player.weapon : 'smg',
+    fireSeq: IN.fireSeq,
+    reloadSeq: IN.reloadSeq,
+    nadeSeq: IN.nadeSeq,
+    slideSeq: IN.slideSeq
+  };
+  if (it.slide) IN.slideReq = false;
+  return it;
+}
+
+/* Movement shared by local prediction, the host's remote actors and rollback
+   replay. `kind` only gates presentation side effects. */
+function applyMovement(a, it, dt, opts) {
+  const kind = opts && opts.kind || 'replay';
+  if (it.slide && a.onGround) {
+    const sy0 = Math.sin(a.yaw), cy0 = Math.cos(a.yaw);
+    let dx = sy0 * it.fwd - cy0 * it.strafe;
+    let dz = cy0 * it.fwd + sy0 * it.strafe;
+    const dl = Math.hypot(dx, dz);
+    if (dl > 1e-4) { dx /= dl; dz /= dl; }
+    else { dx = sy0; dz = cy0; }
+    a.slideT = SLIDE.time;
+    a.slideDirX = dx; a.slideDirZ = dz;
   }
-  const wasSliding = acceptsInput && a.slideT > 0;
-  const jumpNow = acceptsInput && !!KEY.Space && a.onGround;
+  const holdSlide = !!(opts && opts.holdSlide);
+  const wasSliding = !holdSlide && a.slideT > 0;
+  const jumpNow = !!it.jump && a.onGround;
   const slideJump = wasSliding && jumpNow;
   if (slideJump) a.slideT = 0;
-  if (acceptsInput && a.slideT > 0) a.slideT = Math.max(0, a.slideT - dt);
-  const sliding = acceptsInput && a.slideT > 0;
-  if (acceptsInput) {
-    if (sliding || KEY.KeyC) a.crouched = true;
-    else if (a.crouched && !actorBlockedAt(a.pos.x, a.pos.y, a.pos.z, ACT.radius, ACT.height)) a.crouched = false;
-  }
+  if (!holdSlide && a.slideT > 0) a.slideT = Math.max(0, a.slideT - dt);
+  const sliding = !holdSlide && a.slideT > 0;
+  if (opts && opts.allowStance === false) {
+    /* Paused local player keeps its current stance. */
+  } else if (sliding || it.crouch) a.crouched = true;
+  else if (a.crouched && !actorBlockedAt(a.pos.x, a.pos.y, a.pos.z, ACT.radius, ACT.height)) a.crouched = false;
   a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
-  const firing = acceptsInput && IN.firing;
-  const wantAds = acceptsInput && IN.aiming && a.reloadT <= 0;
+  const firing = !!it.fire;
+  const wantAds = !!it.aim && a.reloadT <= 0;
   a.ads = wantAds;
-  IN.sprinting = acceptsInput && !wantAds && !a.crouched && (!!KEY.ShiftLeft || !!KEY.ShiftRight);
-
+  const sprintHeld = !!it.sprint && !wantAds && !a.crouched;
   const w = WBY[a.weapon];
   let speed = CFG.playerSpeed * w.speed;
-  const sprinting = IN.sprinting && fwd > 0 && !firing && a.reloadT <= 0;
+  const sprinting = sprintHeld && it.fwd > 0 && !firing && a.reloadT <= 0;
   if (sprinting) speed *= CFG.sprintMul;
   if (a.crouched) speed *= CFG.crouchMul;
   if (wantAds) speed *= ADS_SPEED_MUL;
@@ -1013,8 +1048,8 @@ function stepPlayer(a, dt) {
      Getting this sign wrong makes D strafe left, which is subtle enough to
      ship: you still move sideways, just the wrong way. */
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
-  let mx = sy * fwd - cy * str;
-  let mz = cy * fwd + sy * str;
+  let mx = sy * it.fwd - cy * it.strafe;
+  let mz = cy * it.fwd + sy * it.strafe;
   if (sliding) {
     const k = clamp(a.slideT / SLIDE.time, 0, 1);
     const slideSpeed = CFG.playerSpeed * w.speed * lerp(SLIDE.endMul, SLIDE.startMul, k);
@@ -1033,14 +1068,42 @@ function stepPlayer(a, dt) {
   const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
   const wasGround = a.onGround;
   a.onGround = res.onGround;
-  if (!wasGround && a.onGround) { VM.landDip = 1; SFX.step(); fxShake(0.05); }
+  if (!wasGround && a.onGround && kind === 'local') { VM.landDip = 1; SFX.step(); fxShake(0.05); }
 
   // footsteps
   const spd = Math.hypot(a.vel.x, a.vel.z);
   if (a.onGround && spd > 1.2 && !sliding) {
     a.stepPhase += dt * (spd * 0.62);
-    if (a.stepPhase > 1) { a.stepPhase -= 1; SFX.step(); }
+    if (a.stepPhase > 1) {
+      a.stepPhase -= 1;
+      if (kind === 'local') SFX.step();
+      else if (kind === 'remote') SFX.step(a.pos.x, a.pos.y, a.pos.z);
+    }
   }
+  return { sliding, sprinting, sprintHeld, spd };
+}
+
+function stepPlayer(a, dt, it) {
+  a.aimYaw = a.yaw; a.aimPitch = a.pitch;
+  if (!a.alive) {
+    a.ads = false;
+    a.slideT = 0;
+    IN.slideReq = false;
+    IN.nadeReq = false;
+    if (typeof netIsGuest === 'function' && netIsGuest()) return;
+    a.respawnT -= dt;
+    if (a.respawnT <= 0) { respawnActor(a); hideDeadScreen(); }
+    return;
+  }
+  const acceptsInput = !G.paused;
+  const inp = it || samplePlayerInput();
+  const moved = applyMovement(a, inp, dt, {
+    kind: 'local', holdSlide: !acceptsInput, allowStance: acceptsInput
+  });
+  IN.sprinting = moved.sprintHeld;
+  const firing = !!inp.fire;
+  const sprinting = moved.sprinting;
+  const spd = moved.spd;
 
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
@@ -1074,13 +1137,18 @@ function switchRemoteWeapon(a, id) {
   a.reloadT = 0;
 }
 
-/* The host simulates remote humans from their latest sequenced input.
-   This intentionally mirrors local movement, but omits camera/viewmodel UI. */
+/* The host simulates remote humans from their latest sequenced input, using
+   the exact same movement code the guest predicts with. */
 function stepRemotePlayer(a, dt) {
   if (!a.alive) {
-    /* Ack any grenade tap that landed while dead so it can't fire off by
-       itself the instant this player respawns. */
-    if (a.netInput && a.netInput.nadeSeq > a.lastNadeSeq) a.lastNadeSeq = a.netInput.nadeSeq;
+    /* Ack any action that landed while dead so it can't fire off by itself
+       the instant this player respawns. */
+    if (a.netInput) {
+      if (a.netInput.nadeSeq > a.lastNadeSeq) a.lastNadeSeq = a.netInput.nadeSeq;
+      if ((a.netInput.slideSeq || 0) > (a.lastSlideSeq || 0)) a.lastSlideSeq = a.netInput.slideSeq;
+      if (a.netInput.fireSeq > a.lastFireSeq) a.lastFireSeq = a.netInput.fireSeq;
+      if (a.netInput.reloadSeq > a.lastReloadSeq) a.lastReloadSeq = a.netInput.reloadSeq;
+    }
     a.respawnT -= dt;
     if (a.respawnT <= 0) {
       respawnActor(a);
@@ -1090,13 +1158,12 @@ function stepRemotePlayer(a, dt) {
   }
 
   const fresh = a.netInput && G.time - (a.netInputAt || 0) <= 0.45;
+  const lastSlideSeq = a.lastSlideSeq || 0;
   const it = fresh ? a.netInput : {
     fwd: 0, strafe: 0, jump: false, sprint: false, fire: false, aim: false, crouch: false,
     fireSeq: a.lastFireSeq, reloadSeq: a.lastReloadSeq, nadeSeq: a.lastNadeSeq,
-    yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
+    slideSeq: lastSlideSeq, yaw: a.yaw, pitch: a.pitch, weapon: a.weapon
   };
-  a.crouched = !!it.crouch;
-  a.crouch = damp(a.crouch, a.crouched ? 1 : 0, CROUCH.blend, dt);
   a.yaw = Number.isFinite(it.yaw) ? it.yaw : a.yaw;
   a.pitch = Number.isFinite(it.pitch) ? clamp(it.pitch, -1.45, 1.45) : a.pitch;
   a.aimYaw = a.yaw; a.aimPitch = a.pitch;
@@ -1110,54 +1177,43 @@ function stepRemotePlayer(a, dt) {
     a.lastNadeSeq = it.nadeSeq;
     tryThrowGrenade(a);
   }
+  let slideReq = false;
+  if ((it.slideSeq || 0) > lastSlideSeq) {
+    a.lastSlideSeq = it.slideSeq;
+    slideReq = true;
+  }
 
-  const fwd = clamp(it.fwd || 0, -1, 1);
-  const str = clamp(it.strafe || 0, -1, 1);
-  const w = WBY[a.weapon];
-  let speed = CFG.playerSpeed * w.speed;
-  a.ads = !!it.aim && a.reloadT <= 0;
-  const sprinting = !a.ads && !a.crouched && !!it.sprint && fwd > 0 && !it.fire && a.reloadT <= 0;
-  if (sprinting) speed *= CFG.sprintMul;
-  if (a.crouched) speed *= CFG.crouchMul;
-  if (a.ads) speed *= ADS_SPEED_MUL;
+  const inp = {
+    fwd: clamp(it.fwd || 0, -1, 1),
+    strafe: clamp(it.strafe || 0, -1, 1),
+    jump: !!it.jump,
+    sprint: !!it.sprint,
+    crouch: !!it.crouch,
+    fire: !!it.fire,
+    aim: !!it.aim,
+    slide: slideReq
+  };
+  const moved = applyMovement(a, inp, dt, { kind: 'remote' });
 
-  const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
-  let mx = sy * fwd - cy * str;
-  let mz = cy * fwd + sy * str;
-  const ml = Math.hypot(mx, mz);
-  if (ml > 1e-4) { mx = mx / ml * speed; mz = mz / ml * speed; }
-  const acc = a.onGround ? CFG.accelGround : CFG.accelAir;
-  a.vel.x = damp(a.vel.x, mx, acc, dt);
-  a.vel.z = damp(a.vel.z, mz, acc, dt);
-  if (it.jump && a.onGround && !a.crouched) { a.vel.y = JUMP_V; a.onGround = false; }
-
-  const res = moveActor(a.pos, a.vel, dt, { height: ACT.height - CROUCH.drop * a.crouch });
-  a.onGround = res.onGround;
   if (a.reloadT > 0) { a.reloadT -= dt; if (a.reloadT <= 0) finishReload(a); }
   if (a.fireCd > 0) a.fireCd -= dt;
   if (a.nadeCd > 0) a.nadeCd = Math.max(0, a.nadeCd - dt);
 
-  const spd = Math.hypot(a.vel.x, a.vel.z);
-  a.aiming = !!it.fire || (!sprinting && spd < 4.5);
-  /* A guest samples its input roughly every 33ms, so a click that starts and
-     ends inside one packet never appears as a held `fire`. The fireSeq edge is
-     what carries a fast tap across the wire — auto weapons need to honour it
-     too, or the SMG silently eats quick taps. */
+  a.aiming = inp.fire || (!moved.sprinting && moved.spd < 4.5);
+  const w = WBY[a.weapon];
+  /* A guest samples input every tick, so a click that starts and ends inside
+     one packet never shows up as held `fire`. The fireSeq edge carries quick
+     taps; auto weapons still honour a held trigger. */
   const fireEdge = it.fireSeq > a.lastFireSeq;
-  if (!sprinting && (fireEdge || (w.auto && it.fire))) fireWeapon(a);
+  if (!moved.sprinting && (fireEdge || (w.auto && inp.fire))) {
+    fireWeapon(a, typeof netLagCompRewindTime === 'function' ? netLagCompRewindTime(a) : null);
+  }
   /* Acknowledge the tap even when sprinting swallowed it. Leaving it unacked
      buffers the shot, which then goes off by itself the instant sprint ends. */
   if (fireEdge) a.lastFireSeq = it.fireSeq;
 
   if (!a._ammoBy) a._ammoBy = {};
   a._ammoBy[a.weapon] = { ammo: a.ammo, reserve: a.reserve };
-  if (a.onGround && spd > 1.2) {
-    a.stepPhase += dt * (spd * 0.62);
-    if (a.stepPhase > 1) {
-      a.stepPhase -= 1;
-      SFX.step(a.pos.x, a.pos.y, a.pos.z);
-    }
-  }
 }
 
 const _viewSelf = { id: 0, pos: null, vel: null, yaw: 0, pitch: 0, health: 0, maxHealth: 0,
@@ -1252,7 +1308,9 @@ function simulate(dt) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
     if (!guest) { stepAmmoRegen(a, dt); stepNadeRegen(a, dt); }
   }
-  stepPlayer(G.player, dt);
+  let localInput = samplePlayerInput();
+  if (guest && typeof netGuestInputTick === 'function') localInput = netGuestInputTick(localInput);
+  stepPlayer(G.player, dt, localInput);
   for (const a of G.actors) {
     if (a.isPlayer) continue;
     if (guest) {
@@ -1300,7 +1358,7 @@ function startMatch() {
   restoreBoard();                       // put the scoreboard back on the HUD
   document.getElementById('hud').classList.remove('hide');
   IN.slideReq = false; IN.lastCPressAt = -Infinity;
-  IN.nadeReq = false; IN.nadeSeq = 0;
+  IN.nadeReq = false; IN.nadeSeq = 0; IN.slideSeq = 0;
   VM.throwT = 0;
   vmSetWeapon('smg', true);
   document.getElementById('play').textContent = 'Partida con bots';

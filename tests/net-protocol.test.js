@@ -122,7 +122,9 @@ async function startRelay(t, options = {}) {
 test('exports one frozen API to CommonJS and globalThis', () => {
   assert.equal(globalThis.PASTEL_ITO_PROTOCOL, Protocol);
   assert.ok(Object.isFrozen(Protocol));
-  assert.equal(Protocol.VERSION, 8);
+  assert.equal(Protocol.VERSION, 9);
+  assert.equal(Protocol.INTERP_DELAY, 0.1);
+  assert.equal(Protocol.MAX_INPUT_RTT_MS, 2000);
   assert.equal(Protocol.MAX_PLAYERS, 10);
   assert.deepEqual(Protocol.MAP_IDS, ['classic', 'grande', 'dust2']);
   assert.equal(Protocol.DEFAULT_MAP_ID, 'classic');
@@ -254,6 +256,8 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     weapon: 'rifle',
     reloadSeq: 5,
     nadeSeq: 6,
+    slideSeq: 3,
+    rtt: 120,
     ignored: 'not relayed',
     from: 'spoofed'
   }), 8);
@@ -277,18 +281,24 @@ test('sanitizes valid input into a bounded, canonical payload', () => {
     pitch: Protocol.MAX_PITCH,
     weapon: 'rifle',
     reloadSeq: 5,
-    nadeSeq: 6
+    nadeSeq: 6,
+    slideSeq: 3,
+    rtt: 120
   });
 });
 
-test('crouch and nadeSeq default safely when omitted by an older client', () => {
+test('crouch, nadeSeq, slideSeq and rtt default safely when omitted by an older client', () => {
   const message = validInput({});
   delete message.crouch;
   delete message.nadeSeq;
+  delete message.slideSeq;
+  delete message.rtt;
   const sanitized = Protocol.sanitizeInput(message, 0);
   assert.equal(sanitized.ok, true);
   assert.equal(sanitized.value.crouch, false);
   assert.equal(sanitized.value.nadeSeq, 0);
+  assert.equal(sanitized.value.slideSeq, 0);
+  assert.equal(sanitized.value.rtt, 0);
 });
 
 test('accepts the bazooka as a selectable weapon in inputs', () => {
@@ -322,7 +332,14 @@ test('rejects stale sequences, malformed controls, and unknown weapons', () => {
     [validInput({ reloadSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters'],
     [validInput({ nadeSeq: -1 }), 'counters'],
     [validInput({ nadeSeq: 0.5 }), 'counters'],
-    [validInput({ nadeSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters']
+    [validInput({ nadeSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters'],
+    [validInput({ slideSeq: -1 }), 'counters'],
+    [validInput({ slideSeq: 0.5 }), 'counters'],
+    [validInput({ slideSeq: Number.MAX_SAFE_INTEGER + 1 }), 'counters'],
+    [validInput({ rtt: -1 }), 'rtt'],
+    [validInput({ rtt: Protocol.MAX_INPUT_RTT_MS + 1 }), 'rtt'],
+    [validInput({ rtt: 'fast' }), 'rtt'],
+    [validInput({ rtt: Infinity }), 'rtt']
   ];
 
   for (const [message, errorFragment, lastSeq] of cases) {

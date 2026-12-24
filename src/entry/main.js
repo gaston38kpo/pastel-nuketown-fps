@@ -155,10 +155,13 @@ function frame(now) {
     /* A host owns the room simulation. Opening its local pause card must
        neutralise host input, but it must not freeze every connected guest. */
     if (G.started && !G.over && (!G.paused || netIsHost())) {
+      /* Catch up to the full 0.25s frame clamp instead of dropping time past
+         six ticks: a host on a slow machine must not slow the round down for
+         every guest. The simulation is cheap next to rendering. */
       G.fixedAcc += dt;
       let guard = 0;
-      while (G.fixedAcc >= FIXED && guard++ < 6) { simulate(FIXED); G.fixedAcc -= FIXED; }
-      if (guard >= 6) G.fixedAcc = 0;
+      while (G.fixedAcc >= FIXED && guard++ < 15) { simulate(FIXED); G.fixedAcc -= FIXED; }
+      if (G.fixedAcc >= FIXED) G.fixedAcc = 0;
     }
     IN.lookDX = damp(IN.lookDX, 0, 9, dt);
     IN.lookDY = damp(IN.lookDY, 0, 9, dt);

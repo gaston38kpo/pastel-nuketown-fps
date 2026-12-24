@@ -179,6 +179,23 @@ test('password room, safe listing, bot configuration and authoritative relay wor
   assert.equal(relayed.from, joined.id);
   assert.equal(relayed.seq, 1);
 
+  // RTT probe: guest pings reach the host, the host's pong goes back to that guest.
+  guest.send({ t: 'ping', v: Protocol.VERSION, round: 1, id: 7, at: 1234.5 });
+  const ping = await host.next('ping');
+  assert.equal(ping.from, joined.id);
+  assert.equal(ping.id, 7);
+  assert.equal(ping.at, 1234.5);
+  host.send({ t: 'pong', v: Protocol.VERSION, round: 1, id: 7, at: 1234.5, to: joined.id });
+  const pong = await guest.next('pong');
+  assert.equal(pong.id, 7);
+  assert.equal(pong.at, 1234.5);
+  assert.equal(pong.from, created.id);
+  // A host cannot ping and a guest cannot answer: rejects wrong roles.
+  host.send({ t: 'ping', v: Protocol.VERSION, round: 1, id: 8, at: 1 });
+  assert.equal((await host.next('error')).code, 'guest-only');
+  guest.send({ t: 'pong', v: Protocol.VERSION, round: 1, id: 8, at: 1, to: joined.id });
+  assert.equal((await guest.next('error')).code, 'host-only');
+
   host.send({
     t: 'snapshot', v: Protocol.VERSION, round: 1, tick: 1,
     time: 0, actors: [], over: false, winner: null

@@ -8,6 +8,10 @@
 
 const NETP = globalThis.PASTEL_ITO_PROTOCOL;
 const NET_MAP_REDIRECT_KEY = 'pastel-ito-map-redirect';
+const NET_INTERP_DELAY = (NETP && NETP.INTERP_DELAY) || 0.1;
+const NET_SNAPSHOT_INTERVAL = 1 / 30;
+const NET_PING_INTERVAL = 1000;
+const NET_HISTORY_TICKS = 72;
 
 /* Multiplayer always uses the same application origin. The HTTP page,
    room list and WebSocket relay are served by this one deployment. */
@@ -34,6 +38,13 @@ const NET = {
   actorManifest: null,
   lastKillerId: null,
   scoreSignature: '',
+  snaps: [],
+  interpOffset: null,
+  pending: [],
+  rttMs: 0,
+  pingSeq: 0,
+  lastPingAt: 0,
+  history: [],
   connectTimer: 0,
   roomsBusy: false,
   roomsTimer: 0
@@ -498,6 +509,13 @@ function netResetTransport() {
   NET.actorManifest = null;
   NET.lastKillerId = null;
   NET.scoreSignature = '';
+  NET.snaps = [];
+  NET.interpOffset = null;
+  NET.pending = [];
+  NET.rttMs = 0;
+  NET.pingSeq = 0;
+  NET.lastPingAt = 0;
+  NET.history = [];
   NET.manualClose = false;
 }
 
@@ -742,6 +760,25 @@ function netHandleWire(raw) {
     a.netInput = checked.value;
     a.lastInputSeq = checked.value.seq;
     a.netInputAt = G.time;
+    a.netRtt = checked.value.rtt;
+    return;
+  }
+  if (msg.t === 'ping' && netIsHost() && NET.phase === 'playing' &&
+      msg.round === NET.round && typeof msg.from === 'string') {
+    if (!Number.isSafeInteger(msg.id) || msg.id < 1 || !Number.isFinite(msg.at)) return;
+    netSend({
+      t: 'pong', v: NETP.VERSION, round: NET.round,
+      id: msg.id, at: msg.at, to: msg.from
+    });
+    return;
+  }
+  if (msg.t === 'pong' && netIsGuest() && NET.phase === 'playing' &&
+      msg.round === NET.round) {
+    if (!Number.isSafeInteger(msg.id) || msg.id < 1 || !Number.isFinite(msg.at)) return;
+    const rtt = performance.now() - msg.at;
+    if (rtt >= 0 && rtt < 5000) {
+      NET.rttMs = NET.rttMs > 0 ? lerp(NET.rttMs, rtt, 0.35) : rtt;
+    }
     return;
   }
   if (msg.t === 'snapshot' && netIsGuest() && NET.phase === 'playing' &&
@@ -826,6 +863,13 @@ function netBeginMatch() {
   NET.actorManifest = null;
   NET.lastKillerId = null;
   NET.scoreSignature = '';
+  NET.snaps = [];
+  NET.interpOffset = null;
+  NET.pending = [];
+  NET.rttMs = 0;
+  NET.pingSeq = 0;
+  NET.lastPingAt = 0;
+  NET.history = [];
   IN.firing = false;
   IN.aiming = false;
   IN._heldSemi = false;
@@ -835,7 +879,7 @@ function netBeginMatch() {
   if (netIsHost()) {
     /* Establish the actor manifest before the first combat event can race
        ahead of it on a guest connection. */
-    NET.snapshotAcc = 0.05;
+    NET.snapshotAcc = NET_SNAPSHOT_INTERVAL;
     netAfterSimulation(0);
   }
   if (netIsMultiplayer()) {
@@ -960,7 +1004,12 @@ function netPackActor(a) {
     deaths: a.deaths,
     streak: a.streak,
     bestStreak: a.bestStreak,
-    lastHitBy: a.lastHitBy
+    slideT: netRound(a.slideT || 0),
+    slideX: netRound(a.slideDirX || 0),
+    slideZ: netRound(a.slideDirZ || 0),
+    /* Last guest input the host simulated; the guest replays everything with
+       a higher seq on top of this authoritative state. */
+    ackSeq: a.isPlayer ? 0 : (a.lastInputSeq || 0)
   };
 }
 
@@ -975,11 +1024,137 @@ function netFlushEvents() {
   });
 }
 
+/* Called from the guest's fixed tick so prediction and the packet share the
+   exact input that was simulated. Records stay queued until the host acks. */
+function netGuestInputTick(base) {
+  const p = G.player;
+  const active = G.started && !G.paused && !G.over && p && p.alive;
+  const rec = {
+    seq: ++NET.inputSeq,
+    fwd: active ? base.fwd : 0,
+    strafe: active ? base.strafe : 0,
+    jump: active && !!base.jump,
+    sprint: active && !!base.sprint,
+    crouch: active && !!base.crouch,
+    fire: active && !!base.fire,
+    aim: active && !!base.aim,
+    slide: active && !!base.slide,
+    yaw: p ? p.yaw : 0,
+    pitch: p ? p.pitch : 0,
+    weapon: p ? p.weapon : 'smg',
+    fireSeq: IN.fireSeq,
+    reloadSeq: IN.reloadSeq,
+    nadeSeq: IN.nadeSeq,
+    slideSeq: IN.slideSeq,
+    rtt: Math.max(0, Math.min(NETP.MAX_INPUT_RTT_MS, Math.round(NET.rttMs || 0)))
+  };
+  const pending = NET.pending;
+  pending.push(rec);
+  if (pending.length > 240) pending.splice(0, pending.length - 240);
+  return rec;
+}
+
+function netSendLatestInput() {
+  const pending = NET.pending;
+  const rec = pending[pending.length - 1];
+  if (!rec) return false;
+  const ok = netSend({
+    t: 'input',
+    v: NETP.VERSION,
+    round: NET.round,
+    seq: rec.seq,
+    fwd: rec.fwd,
+    strafe: rec.strafe,
+    jump: rec.jump,
+    sprint: rec.sprint,
+    crouch: rec.crouch,
+    fire: rec.fire,
+    aim: rec.aim,
+    fireSeq: rec.fireSeq,
+    reloadSeq: rec.reloadSeq,
+    nadeSeq: rec.nadeSeq,
+    slideSeq: rec.slideSeq,
+    rtt: rec.rtt,
+    yaw: rec.yaw,
+    pitch: rec.pitch,
+    weapon: rec.weapon
+  });
+  NET.lastInputSentAt = performance.now();
+  return ok;
+}
+
+/* Host-side snapshot history for lag compensation: one entry per fixed tick,
+   covering the maximum rewind plus interpolation delay. */
+function netRecordHistory() {
+  if (!netIsHost()) return;
+  const byId = Object.create(null);
+  for (const a of G.actors) {
+    if (!a.alive) continue;
+    byId[a.id] = { x: a.pos.x, y: a.pos.y, z: a.pos.z, crouch: a.crouch || 0 };
+  }
+  const history = NET.history;
+  history.push({ time: G.time, byId: byId });
+  if (history.length > NET_HISTORY_TICKS) history.splice(0, history.length - NET_HISTORY_TICKS);
+}
+
+/* Time a guest's shot is resolved against. The guest renders the host's
+   snapshot timeline INTERP_DELAY behind the arrival, so at fire time its view
+   is (snapshot travel + INTERP_DELAY) old; by the time the input has travelled
+   the full round trip back, the host rewinds by RTT + INTERP_DELAY. */
+function netLagCompRewindTime(a) {
+  if (!netIsHost() || !a) return null;
+  const rtt = clamp(Number.isFinite(a.netRtt) ? a.netRtt : 0, 0, NETP.MAX_INPUT_RTT_MS);
+  return G.time - rtt / 1000 - NET_INTERP_DELAY;
+}
+
+function netRewindActors(time, ignoreId) {
+  if (!netIsHost() || !NET.history.length) return null;
+  const history = NET.history;
+  const t = clamp(time, history[0].time, history[history.length - 1].time);
+  let i = history.length - 1;
+  while (i > 0 && history[i].time > t) i--;
+  const a = history[i];
+  const b = history[Math.min(i + 1, history.length - 1)];
+  const span = b.time - a.time;
+  const k = span > 1e-6 ? clamp((t - a.time) / span, 0, 1) : 1;
+  const saved = [];
+  for (const actor of G.actors) {
+    if (actor.id === ignoreId) continue;
+    const sa = a.byId[actor.id];
+    if (!sa) continue;
+    const sb = b.byId[actor.id] || sa;
+    saved.push({
+      actor: actor, x: actor.pos.x, y: actor.pos.y, z: actor.pos.z, crouch: actor.crouch
+    });
+    actor.pos.x = sa.x + (sb.x - sa.x) * k;
+    actor.pos.y = sa.y + (sb.y - sa.y) * k;
+    actor.pos.z = sa.z + (sb.z - sa.z) * k;
+    actor.crouch = sa.crouch + ((sb.crouch || 0) - sa.crouch) * k;
+  }
+  return saved;
+}
+
+function netRestoreActors(saved) {
+  if (!saved) return;
+  for (const s of saved) {
+    s.actor.pos.x = s.x;
+    s.actor.pos.y = s.y;
+    s.actor.pos.z = s.z;
+    s.actor.crouch = s.crouch;
+  }
+}
+
 function netAfterSimulation(dt, force) {
+  if (netIsGuest()) {
+    if (NET.phase !== 'playing' || !netSocketOpen()) return;
+    netSendLatestInput();
+    return;
+  }
   if (!netIsHost() || NET.phase !== 'playing' || !netSocketOpen()) return;
+  netRecordHistory();
   NET.snapshotAcc += dt;
-  if (!force && NET.snapshotAcc < 0.05) return;
-  NET.snapshotAcc = force ? 0 : NET.snapshotAcc % 0.05;
+  if (!force && NET.snapshotAcc < NET_SNAPSHOT_INTERVAL) return;
+  NET.snapshotAcc = force ? 0 : NET.snapshotAcc % NET_SNAPSHOT_INTERVAL;
   netSend({
     t: 'snapshot',
     v: NETP.VERSION,
@@ -993,31 +1168,23 @@ function netAfterSimulation(dt, force) {
   netFlushEvents();
 }
 
+/* Guest inputs are sent from the fixed simulation tick (60 Hz) in
+   netAfterSimulation. This per-frame hook only runs the RTT probe and keeps a
+   zeroed input flowing while the guest's fixed tick is paused or finished. */
 function netFrame(now) {
   if (!netIsGuest() || NET.phase !== 'playing' || !G.player || !netSocketOpen()) return;
-  if (now - NET.lastInputSentAt < 33) return;
-  NET.lastInputSentAt = now;
-  const active = G.started && !G.paused && !G.over && G.player.alive;
-  const p = G.player;
-  netSend({
-    t: 'input',
-    v: NETP.VERSION,
-    round: NET.round,
-    seq: ++NET.inputSeq,
-    fwd: active ? (KEY.KeyW ? 1 : 0) - (KEY.KeyS ? 1 : 0) : 0,
-    strafe: active ? (KEY.KeyD ? 1 : 0) - (KEY.KeyA ? 1 : 0) : 0,
-    jump: active && !!KEY.Space,
-    sprint: active && (!!KEY.ShiftLeft || !!KEY.ShiftRight),
-    crouch: active && !!G.player.crouched,
-    fire: active && !!IN.firing,
-    aim: active && !!IN.aiming,
-    fireSeq: IN.fireSeq,
-    reloadSeq: IN.reloadSeq,
-    nadeSeq: IN.nadeSeq,
-    yaw: p.yaw,
-    pitch: p.pitch,
-    weapon: p.weapon
-  });
+  if (now - NET.lastPingAt >= NET_PING_INTERVAL) {
+    NET.lastPingAt = now;
+    NET.pingSeq++;
+    netSend({
+      t: 'ping', v: NETP.VERSION, round: NET.round, id: NET.pingSeq,
+      at: performance.now()
+    });
+  }
+  if ((G.paused || G.over || !G.started) && now - NET.lastInputSentAt >= 100) {
+    netGuestInputTick(samplePlayerInput());
+    netSendLatestInput();
+  }
 }
 
 function netFiniteIn(value, min, max) {
@@ -1058,7 +1225,10 @@ function netValidActorState(s) {
     netSafeCount(s.nades) &&
     netFiniteIn(s.reloadT, 0, 60) &&
     netSafeCount(s.kills) && netSafeCount(s.deaths) &&
-    netSafeCount(s.streak) && netSafeCount(s.bestStreak));
+    netSafeCount(s.streak) && netSafeCount(s.bestStreak) &&
+    netFiniteIn(s.slideT, 0, 5) &&
+    netFiniteIn(s.slideX, -1, 1) && netFiniteIn(s.slideZ, -1, 1) &&
+    netSafeCount(s.ackSeq));
 }
 
 function netCreateReplica(s) {
@@ -1075,11 +1245,19 @@ function netCreateReplica(s) {
   a.pos.x = s.pos[0]; a.pos.y = s.pos[1]; a.pos.z = s.pos[2];
   a.vel.x = s.vel[0]; a.vel.y = s.vel[1]; a.vel.z = s.vel[2];
   a.yaw = s.yaw; a.aimYaw = s.aimYaw; a.aimPitch = s.aimPitch; a.bodyYaw = s.bodyYaw;
+  a.crouched = (s.crouch || 0) > 0.5;
+  a.crouch = clamp(s.crouch || 0, 0, 1);
+  a.slideT = s.slideT || 0;
+  a.slideDirX = s.slideX || 0;
+  a.slideDirZ = s.slideZ || 0;
   attachCharacter(a);
   G.actors.push(a);
   return a;
 }
 
+/* Applies the non-spatial part of an actor state immediately. Position and
+   view angles travel through the interpolation buffer (remotes) or the
+   rollback replay (local player). */
 function netApplyActorState(a, s, local) {
   const wasAlive = a.alive;
   const oldHp = a.health;
@@ -1104,13 +1282,6 @@ function netApplyActorState(a, s, local) {
 
   if (local) {
     if (Number.isInteger(s.id)) a.id = s.id;
-    const dx = s.pos[0] - a.pos.x, dy = s.pos[1] - a.pos.y, dz = s.pos[2] - a.pos.z;
-    const err = Math.hypot(dx, dy, dz);
-    const correction = err > 3 ? 1 : 0.16;
-    a.pos.x += dx * correction; a.pos.y += dy * correction; a.pos.z += dz * correction;
-    a.vel.x = lerp(a.vel.x, s.vel[0], 0.3);
-    a.vel.y = lerp(a.vel.y, s.vel[1], 0.3);
-    a.vel.z = lerp(a.vel.z, s.vel[2], 0.3);
     if (oldWeapon !== a.weapon) vmSetWeapon(a.weapon);
     if (wasAlive && !a.alive) {
       const killer = G.actors.find(x => x.netId === NET.lastKillerId);
@@ -1120,14 +1291,13 @@ function netApplyActorState(a, s, local) {
       SFX.spawn();
       setDamageDirsCleared();
     }
+    if (a.alive) netReconcileLocal(a, s);
   } else {
+    a.crouched = (s.crouch || 0) > 0.5;
     a.crouch = clamp(Number.isFinite(s.crouch) ? s.crouch : 0, 0, 1);
-    a.crouched = a.crouch > 0.5;
-    a.netTarget = {
-      pos: s.pos.slice(), vel: s.vel.slice(),
-      yaw: s.yaw, pitch: s.pitch, aimYaw: s.aimYaw,
-      aimPitch: s.aimPitch, bodyYaw: s.bodyYaw
-    };
+    a.slideT = s.slideT || 0;
+    a.slideDirX = s.slideX || 0;
+    a.slideDirZ = s.slideZ || 0;
     if (wasAlive && !a.alive) {
       a.deathT = 0; a.deathDir = rng() < 0.5 ? -1 : 1;
       if (a.plate) a.plate.sprite.visible = false;
@@ -1160,6 +1330,22 @@ function netApplySnapshot(msg) {
       (typeof msg.winner !== 'string' || !NET.actorManifest.has(msg.winner))) return;
 
   NET.lastSnapshotTick = msg.tick;
+
+  /* Map the host clock onto our monotonic clock so remotes are rendered on a
+     steady timeline instead of jumping with each packet's arrival. Larger
+     (lower-delay) samples pull the offset up at once; it drifts back slowly. */
+  const localNow = performance.now() / 1000;
+  const sampleOffset = msg.time - localNow;
+  if (NET.interpOffset === null) NET.interpOffset = sampleOffset;
+  else if (sampleOffset > NET.interpOffset) NET.interpOffset = sampleOffset;
+  else NET.interpOffset += (sampleOffset - NET.interpOffset) * 0.02;
+  const byId = Object.create(null);
+  for (const s of msg.actors) byId[s.netId] = s;
+  const snaps = NET.snaps;
+  snaps.push({ tick: msg.tick, time: msg.time, byId: byId });
+  if (snaps.length > 48) snaps.splice(0, snaps.length - 48);
+  const keepFrom = msg.time - 1.5;
+  while (snaps.length > 2 && snaps[0].time < keepFrom) snaps.shift();
   G.time = lerp(G.time, msg.time, 0.16);
 
   for (const s of msg.actors) {
@@ -1185,24 +1371,76 @@ function netApplySnapshot(msg) {
   if (msg.over) netShowRemoteMatchOver(msg.winner);
 }
 
+function netSetReplicaState(a, from, to, k, extrapolate) {
+  let px = from.pos[0] + (to.pos[0] - from.pos[0]) * k;
+  let py = from.pos[1] + (to.pos[1] - from.pos[1]) * k;
+  let pz = from.pos[2] + (to.pos[2] - from.pos[2]) * k;
+  const vx = from.vel[0] + (to.vel[0] - from.vel[0]) * k;
+  const vy = from.vel[1] + (to.vel[1] - from.vel[1]) * k;
+  const vz = from.vel[2] + (to.vel[2] - from.vel[2]) * k;
+  if (extrapolate > 0) { px += vx * extrapolate; py += vy * extrapolate; pz += vz * extrapolate; }
+  a.pos.x = px; a.pos.y = py; a.pos.z = pz;
+  a.vel.x = vx; a.vel.y = vy; a.vel.z = vz;
+  a.yaw = NETP.lerpAngle(from.yaw, to.yaw, k);
+  a.pitch = from.pitch + (to.pitch - from.pitch) * k;
+  a.aimYaw = NETP.lerpAngle(from.aimYaw, to.aimYaw, k);
+  a.aimPitch = from.aimPitch + (to.aimPitch - from.aimPitch) * k;
+  a.bodyYaw = NETP.lerpAngle(from.bodyYaw, to.bodyYaw, k);
+  a.crouch = (from.crouch || 0) + ((to.crouch || 0) - (from.crouch || 0)) * k;
+  a.crouched = a.crouch > 0.5;
+}
+
+/* Remote actors render INTERP_DELAY behind the newest snapshot so arrivals
+   can be interpolated between two samples on a continuous timeline. */
 function netStepReplica(a, dt) {
-  const t = a.netTarget;
-  if (!t) return;
-  const dx = t.pos[0] - a.pos.x, dy = t.pos[1] - a.pos.y, dz = t.pos[2] - a.pos.z;
-  if (Math.hypot(dx, dy, dz) > 6) {
-    a.pos.x = t.pos[0]; a.pos.y = t.pos[1]; a.pos.z = t.pos[2];
-  } else {
-    a.pos.x = damp(a.pos.x, t.pos[0], 15, dt);
-    a.pos.y = damp(a.pos.y, t.pos[1], 15, dt);
-    a.pos.z = damp(a.pos.z, t.pos[2], 15, dt);
+  const snaps = NET.snaps;
+  if (!snaps.length || !a.netId) return;
+  const localNow = performance.now() / 1000;
+  const renderTime = localNow + (NET.interpOffset || 0) - NET_INTERP_DELAY;
+  let before = null, after = null;
+  for (let i = 0; i < snaps.length; i++) {
+    const st = snaps[i].byId[a.netId];
+    if (!st) continue;
+    if (snaps[i].time <= renderTime) before = { time: snaps[i].time, st: st };
+    else if (!after) after = { time: snaps[i].time, st: st };
   }
-  a.vel.x = damp(a.vel.x, t.vel[0], 12, dt);
-  a.vel.y = damp(a.vel.y, t.vel[1], 12, dt);
-  a.vel.z = damp(a.vel.z, t.vel[2], 12, dt);
-  a.yaw = approachAngle(a.yaw, t.yaw, dt * 14);
-  a.pitch = damp(a.pitch, t.pitch, 14, dt);
-  a.aimYaw = approachAngle(a.aimYaw, t.aimYaw, dt * 18);
-  a.aimPitch = damp(a.aimPitch, t.aimPitch, 18, dt);
+  if (!before && !after) return;
+  if (!before) { netSetReplicaState(a, after.st, after.st, 0); return; }
+  if (!after) {
+    /* Packet late: coast on the newest velocity for a short grace window. */
+    const over = Math.max(0, Math.min(renderTime - before.time, 0.15));
+    netSetReplicaState(a, before.st, before.st, 0, over);
+    return;
+  }
+  const span = after.time - before.time;
+  const k = span > 1e-6 ? clamp((renderTime - before.time) / span, 0, 1) : 1;
+  netSetReplicaState(a, before.st, after.st, k);
+}
+
+/* Rollback for the guest's own player: snap to the host's authoritative state
+   and replay every input the host has not acknowledged yet with the same
+   movement code the host uses. */
+function netReconcileLocal(a, s) {
+  const ack = Number.isSafeInteger(s.ackSeq) ? s.ackSeq : 0;
+  const pending = NET.pending;
+  while (pending.length && pending[0].seq <= ack) pending.shift();
+  a.pos.x = s.pos[0]; a.pos.y = s.pos[1]; a.pos.z = s.pos[2];
+  a.vel.x = s.vel[0]; a.vel.y = s.vel[1]; a.vel.z = s.vel[2];
+  a.onGround = !!s.onGround;
+  a.crouched = (s.crouch || 0) > 0.5;
+  a.crouch = clamp(s.crouch || 0, 0, 1);
+  a.slideT = s.slideT || 0;
+  a.slideDirX = s.slideX || 0;
+  a.slideDirZ = s.slideZ || 0;
+  if (G.paused || !a.alive) return;
+  const dt = typeof FIXED === 'number' ? FIXED : 1 / 60;
+  for (let i = 0; i < pending.length; i++) {
+    const rec = pending[i];
+    applyMovement(a, {
+      fwd: rec.fwd, strafe: rec.strafe, jump: rec.jump, sprint: rec.sprint,
+      crouch: rec.crouch, fire: rec.fire, aim: rec.aim, slide: rec.slide
+    }, dt, { kind: 'replay' });
+  }
 }
 
 function netSendEvent(kind, data) {
