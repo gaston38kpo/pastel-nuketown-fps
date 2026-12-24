@@ -757,7 +757,8 @@ function netHandleWire(raw) {
     if (!a) return;
     const checked = NETP.sanitizeInput(msg, a.lastInputSeq);
     if (!checked.ok) return;
-    a.netInput = checked.value;
+    a.inputQueue.push(checked.value);
+    if (a.inputQueue.length > 90) a.inputQueue.splice(0, a.inputQueue.length - 90);
     a.lastInputSeq = checked.value.seq;
     a.netInputAt = G.time;
     a.netRtt = checked.value.rtt;
@@ -887,7 +888,8 @@ function netBeginMatch() {
        cannot reliably start here. Leave a one-click deploy card. The host
        keeps simulating with neutral input while its card is open. */
     setPaused(true);
-    document.getElementById('play').textContent = 'Entrar en combate';
+    const playBtn = document.getElementById('play');
+    if (playBtn) { playBtn.disabled = false; playBtn.textContent = 'Entrar en combate'; }
     const note = document.getElementById('menuNote');
     if (note) note.textContent = 'La partida comenzó. Haz clic para entrar en combate.';
   }
@@ -1007,9 +1009,9 @@ function netPackActor(a) {
     slideT: netRound(a.slideT || 0),
     slideX: netRound(a.slideDirX || 0),
     slideZ: netRound(a.slideDirZ || 0),
-    /* Last guest input the host simulated; the guest replays everything with
+    /* Last input the host has simulated; the guest replays everything with
        a higher seq on top of this authoritative state. */
-    ackSeq: a.isPlayer ? 0 : (a.lastInputSeq || 0)
+    ackSeq: a.isPlayer ? 0 : (a.ackedSeq || 0)
   };
 }
 
@@ -1262,19 +1264,36 @@ function netApplyActorState(a, s, local) {
   const wasAlive = a.alive;
   const oldHp = a.health;
   const oldWeapon = a.weapon;
+  /* A living guest predicts its own gun, magazine and reload: copying the
+     host's echoed values would undo every shot, switch and reload for a full
+     round trip as each snapshot lands. Host state takes over on (re)spawn. */
+  const predicted = local && wasAlive && !!s.alive;
+  const hostWeapon = WBY[s.weapon] ? s.weapon : a.weapon;
+  /* While a local weapon switch is still travelling to the host its echo
+     still carries the old gun's magazine, which must not replace the new one. */
+  const switchInFlight = predicted && hostWeapon !== a.weapon;
   a.name = NETP.cleanPlayerName(s.name);
   a.maxHealth = clamp(s.maxHealth, 1, 500);
   a.health = clamp(s.health, 0, a.maxHealth);
   a.alive = !!s.alive;
   a.respawnT = Math.max(0, s.respawnT || 0);
-  a.shield = Math.max(0, s.shield || 0);
+  a.shield = predicted
+    ? Math.min(Math.max(0, a.shield || 0), Math.max(0, s.shield || 0))
+    : Math.max(0, s.shield || 0);
   a.onGround = !!s.onGround;
   a.aiming = !!s.aiming;
-  a.weapon = WBY[s.weapon] ? s.weapon : a.weapon;
-  a.ammo = Math.max(0, Math.floor(s.ammo || 0));
-  a.reserve = Math.max(0, Math.floor(s.reserve || 0));
+  if (!predicted) {
+    a.weapon = hostWeapon;
+    a.ammo = Math.max(0, Math.floor(s.ammo || 0));
+    a.reserve = Math.max(0, Math.floor(s.reserve || 0));
+    a.reloadT = Math.max(0, s.reloadT || 0);
+  } else if (!switchInFlight) {
+    a.weapon = hostWeapon;
+    /* A local reload may have started before the host heard about it; keep
+       the longer timer so snapshots can neither cancel nor restart it. */
+    a.reloadT = Math.max(a.reloadT || 0, Math.max(0, s.reloadT || 0));
+  }
   a.nades = Math.max(0, Math.floor(s.nades || 0));
-  a.reloadT = Math.max(0, s.reloadT || 0);
   a.kills = Math.max(0, Math.floor(s.kills || 0));
   a.deaths = Math.max(0, Math.floor(s.deaths || 0));
   a.streak = Math.max(0, Math.floor(s.streak || 0));
@@ -1290,11 +1309,13 @@ function netApplyActorState(a, s, local) {
       hideDeadScreen();
       SFX.spawn();
       setDamageDirsCleared();
+      a.fireCd = 0; a.nadeCd = 0;
+      a._ammoBy = {};
+      a._ammoBy[a.weapon] = { ammo: a.ammo, reserve: a.reserve };
+      a._ammoRegenT = {};
     }
     if (a.alive) netReconcileLocal(a, s);
   } else {
-    a.crouched = (s.crouch || 0) > 0.5;
-    a.crouch = clamp(Number.isFinite(s.crouch) ? s.crouch : 0, 0, 1);
     a.slideT = s.slideT || 0;
     a.slideDirX = s.slideX || 0;
     a.slideDirZ = s.slideZ || 0;
@@ -1332,13 +1353,18 @@ function netApplySnapshot(msg) {
   NET.lastSnapshotTick = msg.tick;
 
   /* Map the host clock onto our monotonic clock so remotes are rendered on a
-     steady timeline instead of jumping with each packet's arrival. Larger
-     (lower-delay) samples pull the offset up at once; it drifts back slowly. */
+     steady timeline instead of jumping with each packet's arrival. A clearly
+     earlier sample (route or host clock improved) resyncs at once; ordinary
+     arrival jitter is eased, and a host clock that falls behind is followed
+     faster so the render clock never runs far past the newest snapshot. */
   const localNow = performance.now() / 1000;
   const sampleOffset = msg.time - localNow;
   if (NET.interpOffset === null) NET.interpOffset = sampleOffset;
-  else if (sampleOffset > NET.interpOffset) NET.interpOffset = sampleOffset;
-  else NET.interpOffset += (sampleOffset - NET.interpOffset) * 0.02;
+  else {
+    const drift = sampleOffset - NET.interpOffset;
+    if (drift > 0.04) NET.interpOffset = sampleOffset;
+    else NET.interpOffset += drift * (drift < -0.08 ? 0.15 : 0.02);
+  }
   const byId = Object.create(null);
   for (const s of msg.actors) byId[s.netId] = s;
   const snaps = NET.snaps;
@@ -1392,7 +1418,7 @@ function netSetReplicaState(a, from, to, k, extrapolate) {
 
 /* Remote actors render INTERP_DELAY behind the newest snapshot so arrivals
    can be interpolated between two samples on a continuous timeline. */
-function netStepReplica(a, dt) {
+function netStepReplica(a) {
   const snaps = NET.snaps;
   if (!snaps.length || !a.netId) return;
   const localNow = performance.now() / 1000;
@@ -1417,13 +1443,24 @@ function netStepReplica(a, dt) {
   netSetReplicaState(a, before.st, after.st, k);
 }
 
-/* Rollback for the guest's own player: snap to the host's authoritative state
-   and replay every input the host has not acknowledged yet with the same
-   movement code the host uses. */
+/* Runs once per rendered frame (from animateAll) so remote motion advances
+   at display refresh rate instead of stepping on the 60 Hz fixed tick. */
+function netUpdateReplicas() {
+  if (!netIsGuest() || NET.phase !== 'playing') return;
+  for (const a of G.actors) {
+    if (a.isPlayer) continue;
+    netStepReplica(a);
+  }
+}
+
+/* Rollback for the guest's own player: reset to the host's authoritative state
+   and replay every input the host has not acknowledged yet, each with its own
+   recorded yaw and weapon, using the same movement code the host runs. */
 function netReconcileLocal(a, s) {
   const ack = Number.isSafeInteger(s.ackSeq) ? s.ackSeq : 0;
   const pending = NET.pending;
   while (pending.length && pending[0].seq <= ack) pending.shift();
+  const prevX = a.pos.x, prevY = a.pos.y, prevZ = a.pos.z;
   a.pos.x = s.pos[0]; a.pos.y = s.pos[1]; a.pos.z = s.pos[2];
   a.vel.x = s.vel[0]; a.vel.y = s.vel[1]; a.vel.z = s.vel[2];
   a.onGround = !!s.onGround;
@@ -1434,12 +1471,32 @@ function netReconcileLocal(a, s) {
   a.slideDirZ = s.slideZ || 0;
   if (G.paused || !a.alive) return;
   const dt = typeof FIXED === 'number' ? FIXED : 1 / 60;
+  const curYaw = a.yaw, curWeapon = a.weapon, curReloadT = a.reloadT;
+  a.weapon = WBY[s.weapon] ? s.weapon : a.weapon;
+  a.reloadT = Math.max(0, s.reloadT || 0);
   for (let i = 0; i < pending.length; i++) {
     const rec = pending[i];
+    a.yaw = Number.isFinite(rec.yaw) ? rec.yaw : curYaw;
+    if (WBY[rec.weapon] && rec.weapon !== a.weapon) {
+      a.weapon = rec.weapon;
+      a.reloadT = 0;
+    }
     applyMovement(a, {
       fwd: rec.fwd, strafe: rec.strafe, jump: rec.jump, sprint: rec.sprint,
       crouch: rec.crouch, fire: rec.fire, aim: rec.aim, slide: rec.slide
     }, dt, { kind: 'replay' });
+    if (a.reloadT > 0) a.reloadT = Math.max(0, a.reloadT - dt);
+  }
+  a.yaw = curYaw; a.weapon = curWeapon; a.reloadT = curReloadT;
+  /* Ease small prediction errors in over the next snapshots instead of
+     snapping the camera each packet; a big jump (respawn, teleport) keeps
+     the authoritative position at once. */
+  const ex = a.pos.x - prevX, ey = a.pos.y - prevY, ez = a.pos.z - prevZ;
+  const err = Math.hypot(ex, ey, ez);
+  if (err > 1e-5 && err <= 2.5) {
+    const step = Math.min(err, Math.max(0.012, err * 0.35), 0.12);
+    const keep = 1 - step / err;
+    a.pos.x -= ex * keep; a.pos.y -= ey * keep; a.pos.z -= ez * keep;
   }
 }
 
@@ -1644,6 +1701,9 @@ function netApplyEvent(e) {
       SFX.kill();
       addFloater('+1', target.pos.x, target.pos.y + 1.6, target.pos.z, '#b8f2d8', true);
       if (e.streak >= 3) showHint('¡Racha de ' + e.streak + ' bajas!');
+      /* Guests predict their own reserve; the host's kill reward is mirrored
+         when the confirmed kill arrives so the two stays in sync. */
+      if (typeof awardKillAmmo === 'function') awardKillAmmo(G.player);
     }
     if (e.target === NET.id) NET.lastKillerId = e.from;
   } else if (e.kind === 'respawn') {

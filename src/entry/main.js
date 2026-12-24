@@ -65,6 +65,9 @@ function updateCamera(dt) {
 }
 
 function animateAll(dt) {
+  /* Remote actors interpolate on the render clock, not the fixed sim tick:
+     on >60 Hz displays the fixed tick step would show up as judder. */
+  if (typeof netUpdateReplicas === 'function') netUpdateReplicas();
   for (const a of G.actors) {
     updateBlobShadow(a.blob, a);
     updateBubble(a.bubble, a, G.time);

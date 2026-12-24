@@ -56,7 +56,8 @@ function makeActor(opts) {
     lastHitBy: null, lastHitT: -99, shield: 0,
     brain: null, char: null, plate: null, blob: null, bubble: null, state: 'idle',
     netInput: null, netTarget: null, lastInputSeq: -1,
-    lastFireSeq: 0, lastReloadSeq: 0, lastNadeSeq: 0,
+    inputQueue: [], ackedSeq: 0, netHeldSemi: false,
+    lastFireSeq: 0, lastReloadSeq: 0, lastNadeSeq: 0, lastSlideSeq: 0,
     static: !!opts.static, pad: null
   };
   const w = WBY[a.weapon];
@@ -1137,9 +1138,17 @@ function switchRemoteWeapon(a, id) {
   a.reloadT = 0;
 }
 
-/* The host simulates remote humans from their latest sequenced input, using
-   the exact same movement code the guest predicts with. */
+/* The host simulates remote humans one queued guest input per fixed tick,
+   using the exact same movement code the guest predicts with. Consuming the
+   queue in order (instead of re-reading whichever packet arrived last) keeps
+   the host's timeline a replay of the guest's own: repeated and skipped
+   records were what made guests rubber-band when the host was remote. */
 function stepRemotePlayer(a, dt) {
+  const queued = a.inputQueue && a.inputQueue.length ? a.inputQueue.shift() : null;
+  if (queued) {
+    a.netInput = queued;
+    a.ackedSeq = queued.seq;
+  }
   if (!a.alive) {
     /* Ack any action that landed while dead so it can't fire off by itself
        the instant this player respawns. */
@@ -1201,16 +1210,15 @@ function stepRemotePlayer(a, dt) {
 
   a.aiming = inp.fire || (!moved.sprinting && moved.spd < 4.5);
   const w = WBY[a.weapon];
-  /* A guest samples input every tick, so a click that starts and ends inside
-     one packet never shows up as held `fire`. The fireSeq edge carries quick
-     taps; auto weapons still honour a held trigger. */
-  const fireEdge = it.fireSeq > a.lastFireSeq;
-  if (!moved.sprinting && (fireEdge || (w.auto && inp.fire))) {
-    fireWeapon(a, typeof netLagCompRewindTime === 'function' ? netLagCompRewindTime(a) : null);
+  /* Mirror stepPlayer's trigger handling tick for tick: the input queue
+     replays the guest's own records one per tick, so both sides must agree
+     on every shot (ammo, fireCd and semi-auto holds included). */
+  if (inp.fire && !moved.sprinting) {
+    const rewind = typeof netLagCompRewindTime === 'function' ? netLagCompRewindTime(a) : null;
+    if (w.auto) fireWeapon(a, rewind);
+    else if (!a.netHeldSemi) { if (fireWeapon(a, rewind)) a.netHeldSemi = true; }
   }
-  /* Acknowledge the tap even when sprinting swallowed it. Leaving it unacked
-     buffers the shot, which then goes off by itself the instant sprint ends. */
-  if (fireEdge) a.lastFireSeq = it.fireSeq;
+  if (!inp.fire) a.netHeldSemi = false;
 
   if (!a._ammoBy) a._ammoBy = {};
   a._ammoBy[a.weapon] = { ammo: a.ammo, reserve: a.reserve };
@@ -1307,15 +1315,16 @@ function simulate(dt) {
   for (const a of G.actors) {
     if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
     if (!guest) { stepAmmoRegen(a, dt); stepNadeRegen(a, dt); }
+    /* Guests predict their own reserve refill; the host only confirms it. */
+    else if (a.isPlayer) stepAmmoRegen(a, dt);
   }
   let localInput = samplePlayerInput();
   if (guest && typeof netGuestInputTick === 'function') localInput = netGuestInputTick(localInput);
   stepPlayer(G.player, dt, localInput);
   for (const a of G.actors) {
     if (a.isPlayer) continue;
-    if (guest) {
-      if (typeof netStepReplica === 'function') netStepReplica(a, dt);
-    } else if (a.controller === 'remote') {
+    if (guest) continue;
+    if (a.controller === 'remote') {
       stepRemotePlayer(a, dt);
     } else if (a.controller === 'bot') {
       if (a.static) stepStaticBot(a, dt);
